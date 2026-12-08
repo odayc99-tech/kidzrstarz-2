@@ -19,12 +19,14 @@ import {
 import TestimonialsSection from "@/components/TestimonialsSection";
 import FAQSection from "@/components/FAQSection";
 import GallerySection from "@/components/GallerySection";
+import StoryDemo from "@/components/StoryDemo";
+import SeasonalShowcase from "@/components/SeasonalShowcase";
 
 const LOGO_URL =
   "https://d2xsxph8kpxj0f.cloudfront.net/310519663488009170/4GL2mPjHtW2yMjS2aSQkPm/kidzrstarz-logo_5f53c312.png";
 
 export default function Home() {
-  const { user, isAuthenticated, openSignIn } = useAuth();
+  const { isAuthenticated, openSignIn } = useAuth();
 
   return (
     <div className="min-h-screen flex flex-col bg-white overflow-x-hidden">
@@ -33,7 +35,7 @@ export default function Home() {
         <div className="container flex items-center justify-between h-16">
           <Link href="/">
             <div className="flex items-center gap-2">
-              <img src={LOGO_URL} alt="KidzRstarz" className="w-9 h-9 rounded-lg object-cover" />
+              <img src={LOGO_URL} alt="" aria-hidden="true" className="w-9 h-9 rounded-lg object-cover" onError={event => { event.currentTarget.style.display = "none"; }} />
               <span
                 className="text-2xl font-bold bg-gradient-to-r from-purple-600 via-pink-500 to-orange-400 bg-clip-text text-transparent"
                 style={{ fontFamily: "'Fredoka', sans-serif" }}
@@ -159,21 +161,21 @@ export default function Home() {
         <div className="container relative z-10">
           <div className="flex flex-col lg:flex-row items-center gap-8 lg:gap-12">
             {/* Left: Text content */}
-            <div className="flex-1 text-center lg:text-left">
+            <div className="flex-1 min-w-0 text-center lg:text-left">
               <div className="inline-flex items-center gap-2 px-4 py-2 bg-white/15 backdrop-blur-sm text-white rounded-full text-sm font-medium mb-6 border border-white/20">
                 <Sparkles className="w-4 h-4 text-yellow-300" />
-                AI-Powered Storybook Magic
+                Make your child the hero
                 <Star className="w-4 h-4 text-yellow-300" />
               </div>
 
               <h1
-                className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold text-white mb-6 leading-tight"
+                className="text-4xl sm:text-5xl md:text-6xl lg:text-6xl xl:text-7xl font-bold text-white mb-6 leading-tight"
                 style={{ fontFamily: "'Fredoka', sans-serif" }}
               >
-                Where Every Kid{" "}
+                <span className="block">Their face. Their name.</span>
                 <span className="relative inline-block">
                   <span className="bg-gradient-to-r from-yellow-300 via-pink-300 to-cyan-300 bg-clip-text text-transparent">
-                    Becomes a Star
+                    Their very own adventure.
                   </span>
                   <svg
                     className="absolute -bottom-2 left-0 w-full"
@@ -199,99 +201,75 @@ export default function Home() {
               </h1>
 
               <p className="text-lg md:text-xl text-purple-100 mb-8 max-w-xl mx-auto lg:mx-0 leading-relaxed">
-                Upload your child's photo and watch AI create a{" "}
-                <span className="text-yellow-300 font-semibold">stunning animated character</span>,
-                a personalized story, and an{" "}
-                <span className="text-pink-300 font-semibold">animated storybook</span> with narration
-                and music!
+                Turn your child's photo and name into a{" "}
+                <span className="text-yellow-300 font-semibold">personalized animated storybook</span>{" "}
+                with narration and music. Choose one of our storytellers or bring it to life with{" "}
+                <span className="text-pink-300 font-semibold">Your Voice</span>.
               </p>
 
-              <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
-                {isAuthenticated ? (
-                  <Link href="/upload">
-                    <Button
-                      size="lg"
-                      className="bg-gradient-to-r from-yellow-400 via-orange-400 to-pink-500 hover:from-yellow-500 hover:via-orange-500 hover:to-pink-600 text-slate-900 font-bold text-lg px-8 py-6 rounded-full shadow-lg hover:shadow-xl transition-all hover:scale-105"
-                    >
-                      <Wand2 className="mr-2 w-5 h-5" />
-                      Create Your Character
-                    </Button>
-                  </Link>
-                ) : (
+              <div className="flex flex-col sm:flex-row lg:flex-col 2xl:flex-row gap-4 items-center sm:items-start justify-center lg:justify-start">
+                <div>
                   <Button
-                      size="lg"
-                      className="bg-gradient-to-r from-yellow-400 via-orange-400 to-pink-500 hover:from-yellow-500 hover:via-orange-500 hover:to-pink-600 text-slate-900 font-bold text-lg px-8 py-6 rounded-full shadow-lg hover:shadow-xl transition-all hover:scale-105"
-                      onClick={() => openSignIn()}
-                    >
-                      <Wand2 className="mr-2 w-5 h-5" />
-                      Start the Magic - $19.99
-                    </Button>
-                )}
-                <a href="#how-it-works">
-                  <Button
-                    variant="outline"
+                    asChild
                     size="lg"
-                    className="text-lg px-8 py-6 rounded-full border-2 border-white/30 text-white hover:bg-white/10 bg-transparent backdrop-blur-sm"
+                    className="bg-gradient-to-r from-yellow-400 via-orange-400 to-pink-500 hover:from-yellow-500 hover:via-orange-500 hover:to-pink-600 text-slate-900 font-bold text-base sm:text-lg px-6 sm:px-7 py-6 rounded-full shadow-lg hover:shadow-xl transition-all hover:scale-105"
                   >
-                    See How It Works
+                    <Link href="/upload">
+                      <Wand2 className="mr-2 w-5 h-5" />
+                      Create their adventure
+                    </Link>
                   </Button>
-                </a>
+                  <p className="mt-3 text-sm text-purple-100 text-center">
+                    $19.99 · Preview before you pay
+                  </p>
+                </div>
+                <Button
+                  asChild
+                  variant="outline"
+                  size="lg"
+                  className="text-base px-6 py-6 rounded-full border-2 border-white/30 text-white hover:bg-white/10 hover:text-white bg-transparent backdrop-blur-sm"
+                >
+                  <a href="#sample-story">Watch a sample adventure</a>
+                </Button>
               </div>
 
-              <div className="flex items-center gap-6 mt-8 justify-center lg:justify-start">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-3 mt-8 justify-center lg:justify-start">
                 <div className="flex items-center gap-1.5 text-purple-200 text-sm">
                   <Shield className="w-4 h-4 text-green-400" />
                   Preview before you pay
                 </div>
                 <div className="flex items-center gap-1.5 text-purple-200 text-sm">
                   <Star className="w-4 h-4 text-yellow-400" />
-                  100% satisfaction
+                  Your voice or our storytellers
                 </div>
               </div>
             </div>
 
-            {/* Right: Hero image */}
-            <div className="flex-1 flex justify-center lg:justify-end relative">
-              <div className="relative w-full max-w-lg">
-                {/* Glow behind image */}
+            {/* Right: Click-to-play fictional sample */}
+            <div className="flex-1 min-w-0 w-full flex justify-center lg:justify-end relative pb-8">
+              <div className="relative w-full max-w-xl">
                 <div
-                  className="absolute inset-0 rounded-3xl blur-2xl opacity-50"
+                  className="absolute inset-0 rounded-3xl blur-2xl opacity-50 pointer-events-none"
                   style={{
                     background:
                       "radial-gradient(ellipse, rgba(168,85,247,0.5), rgba(236,72,153,0.3), transparent)",
                     transform: "scale(1.1)",
                   }}
                 />
-                {/* Logo image */}
-                <img
-                  src={LOGO_URL}
-                  alt="KidzRstarz - Magical animated character transformations"
-                  className="relative w-full rounded-3xl shadow-2xl border-4 border-white/20"
-                  style={{
-                    animation: "heroFloat 6s ease-in-out infinite",
-                  }}
-                />
-                {/* Floating badges around image */}
+                <StoryDemo />
                 <div
-                  className="absolute -top-4 -left-4 bg-white rounded-2xl shadow-lg px-3 py-2 flex items-center gap-2"
+                  className="absolute -top-4 -right-2 sm:-right-4 bg-white rounded-2xl shadow-lg px-3 py-2 flex items-center gap-2 pointer-events-none"
                   style={{ animation: "badgeFloat 4s ease-in-out infinite" }}
                 >
-                  <span className="text-2xl">✨</span>
-                  <span className="text-sm font-bold text-purple-700">AI Magic</span>
+                  <Sparkles className="w-5 h-5 text-orange-400" aria-hidden="true" />
+                  <span className="text-sm font-bold text-purple-700">Storytime magic</span>
                 </div>
                 <div
-                  className="absolute -bottom-4 -right-4 bg-white rounded-2xl shadow-lg px-3 py-2 flex items-center gap-2"
+                  className="absolute -bottom-4 -left-2 sm:-left-4 bg-white rounded-2xl shadow-lg px-3 py-2 flex items-center gap-2 pointer-events-none"
                   style={{ animation: "badgeFloat 5s ease-in-out infinite reverse" }}
                 >
-                  <span className="text-2xl">📖</span>
-                  <span className="text-sm font-bold text-pink-600">Personalized Story</span>
-                </div>
-                <div
-                  className="absolute top-1/2 -right-6 bg-white rounded-2xl shadow-lg px-3 py-2 flex items-center gap-2 hidden lg:flex"
-                  style={{ animation: "badgeFloat 6s ease-in-out infinite" }}
-                >
-                  <span className="text-2xl">🎬</span>
-                  <span className="text-sm font-bold text-orange-600">Animated Video</span>
+                  <BookOpen className="w-5 h-5 text-pink-500" aria-hidden="true" />
+                  <span className="text-sm font-bold text-pink-600">Narration + music</span>
                 </div>
               </div>
             </div>
@@ -330,6 +308,7 @@ export default function Home() {
       `}</style>
 
       {/* Gallery */}
+      <SeasonalShowcase />
       <GallerySection />
 
       {/* How It Works */}
@@ -541,19 +520,12 @@ export default function Home() {
                 </ul>
 
                 <div className="mt-8">
-                  {isAuthenticated ? (
+                  <Button asChild className="w-full bg-gradient-to-r from-purple-600 via-pink-500 to-orange-400 hover:from-purple-700 hover:via-pink-600 hover:to-orange-500 py-6 text-lg rounded-full shadow-md font-bold">
                     <Link href="/upload">
-                      <Button className="w-full bg-gradient-to-r from-purple-600 via-pink-500 to-orange-400 hover:from-purple-700 hover:via-pink-600 hover:to-orange-500 py-6 text-lg rounded-full shadow-md font-bold">
-                        <Wand2 className="mr-2 w-5 h-5" />
-                        Create Your Character
-                      </Button>
+                      <Wand2 className="mr-2 w-5 h-5" />
+                      Create their adventure
                     </Link>
-                  ) : (
-                    <Button className="w-full bg-gradient-to-r from-purple-600 via-pink-500 to-orange-400 hover:from-purple-700 hover:via-pink-600 hover:to-orange-500 py-6 text-lg rounded-full shadow-md font-bold" onClick={() => openSignIn()}>
-                        <Wand2 className="mr-2 w-5 h-5" />
-                        Get Started Now
-                      </Button>
-                  )}
+                  </Button>
                 </div>
               </CardContent>
             </Card>
@@ -574,7 +546,7 @@ export default function Home() {
         <div className="container">
           <div className="flex flex-col md:flex-row justify-between items-center gap-6">
             <div className="flex items-center gap-3">
-              <img src={LOGO_URL} alt="KidzRstarz" className="w-10 h-10 rounded-lg object-cover" />
+              <img src={LOGO_URL} alt="" aria-hidden="true" className="w-10 h-10 rounded-lg object-cover" onError={event => { event.currentTarget.style.display = "none"; }} />
               <div>
                 <span
                   className="text-xl font-bold bg-gradient-to-r from-purple-400 via-pink-400 to-orange-400 bg-clip-text text-transparent"

@@ -16,17 +16,22 @@ import {
 } from "../db";
 import { storyScenes, orders } from "../../drizzle/schema";
 import { eq, asc, desc, sql, and, isNotNull, not } from "drizzle-orm";
-import { storagePut, storageGet, storagePublicUrl } from "../storage";
-import { S3Client, HeadObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { storagePut, storageGet, storagePublicUrl, storageGetSignedUrl } from "../storage";
+import { privateMediaUrl, privateDownloadUrl } from "../services/privateMediaDelivery";
+import { getPaymentScope, isStripeContextValid } from "../services/paymentContext";
+import { scheduleImageGeneration } from "../jobs/imageGenerationJob";
 import { nanoid } from "nanoid";
 import { PRODUCTS } from "../stripe-products";
-import { schedulePreviewGeneration } from "../jobs/previewGenerationJob";
+import { schedulePreviewGeneration, isPreviewGenerating } from "../jobs/previewGenerationJob";
 import { scheduleStoryGeneration } from "../jobs/storyGenerationJob";
 import { scheduleVideoGeneration, isVideoGenerating } from "../jobs/videoGenerationJob";
+import { scheduleNarrationRecovery, isNarrationRecovering, getNarrationRecoveryState } from "../jobs/narrationRecoveryJob";
 import { getAvailableVoices } from "../services/ttsService";
 import { getAvailableThemes } from "../services/storyGeneration";
 import { getStorageNamespace } from "../services/storageNamespace";
+import { getPublicExperienceCatalog, resolveNewOrderExperience, saveOrderExperience, getOrderExperience } from "../services/experienceCatalog";
+import type { MusicSelection } from "../../shared/experienceCatalog";
+import { NARRATOR_PRESET_IDS } from "../../shared/narratorPresets";
 import Stripe from "stripe";
 
 const getStripe = () => {
@@ -35,22 +40,6 @@ const getStripe = () => {
   }
   return new Stripe(process.env.STRIPE_SECRET_KEY);
 };
-
-/**
- * Helper: Return the public S3 URL for a stored key.
- * Since the bucket has a public-read policy, URLs never expire.
- * Falls back to the stored URL if no key is available.
- */
-function refreshUrl(key: string | null | undefined, url: string | null | undefined): string | null {
-  if (key) {
-    try {
-      return storagePublicUrl(key);
-    } catch {
-      // S3 env vars not set — fall back to stored URL
-    }
-  }
-  return url ?? null;
-}
 
 /**
  * Helper: Verify order access for either logged-in user or guest token.
@@ -82,12 +71,73 @@ async function verifyOrderAccess(
   });
 }
 
+async function orderExperienceDisplay(order: { originalImageKey: string; storyTheme: string; voiceSampleKey?: string | null; voiceSampleUrl?: string | null }) {
+  const legacyTitle = getAvailableThemes().find(theme => theme.id === order.storyTheme)?.label || order.storyTheme;
+  try {
+    const snapshot = await getOrderExperience(order);
+    const narratorSelection = order.voiceSampleKey || order.voiceSampleUrl
+      ? { id: "personal" as const, label: "Your Personal Recording" }
+      : snapshot?.narrator
+        ? { id: snapshot.narrator.id, label: snapshot.narrator.label, ...(snapshot.narrator.kind === "stock" ? { name: snapshot.narrator.name } : {}) }
+        : undefined;
+    return {
+      themeTitle: snapshot?.theme.title || legacyTitle,
+      musicSelection: snapshot ? snapshot.music : undefined as MusicSelection | null | undefined,
+      musicAccessError: null as string | null,
+      narratorSelection,
+      narratorLabel: narratorSelection?.label,
+    };
+  } catch {
+    return {
+      themeTitle: legacyTitle,
+      musicSelection: null as MusicSelection | null | undefined,
+      musicAccessError: "The saved music settings are temporarily unavailable. Please refresh to try again.",
+      narratorSelection: undefined,
+      narratorLabel: undefined,
+    };
+  }
+}
+
+function narrationRetryPending(order: NonNullable<Awaited<ReturnType<typeof getOrderById>>>): boolean {
+  return isNarrationRecovering(order.id) || getNarrationRecoveryState(order).pending;
+}
+
+function assertNarrationRetryIdle(order: NonNullable<Awaited<ReturnType<typeof getOrderById>>>) {
+  if (narrationRetryPending(order)) {
+    throw new TRPCError({ code: "CONFLICT", message: "Your recorded-voice narration is being updated. Please wait before starting another retry." });
+  }
+}
+
+const narrationRetryTimes = new Map<number, number>();
+
+async function signSceneMedia<T extends { illustrationKey?: string | null; illustrationUrl?: string | null; narrationKey?: string | null; narrationUrl?: string | null }>(scene: T) {
+  return {
+    ...scene,
+    illustrationUrl: await privateMediaUrl(scene.illustrationKey, scene.illustrationUrl),
+    narrationUrl: await privateMediaUrl(scene.narrationKey, scene.narrationUrl),
+  };
+}
+
+async function signOrderListMedia<T extends { originalImageKey?: string | null; originalImageUrl?: string | null; previewImageKey?: string | null; previewImageUrl?: string | null; generatedImageKey?: string | null; generatedImageUrl?: string | null; videoKey?: string | null; videoUrl?: string | null }>(order: T) {
+  return {
+    ...order,
+    originalImageUrl: await privateMediaUrl(order.originalImageKey, order.originalImageUrl),
+    previewImageUrl: await privateMediaUrl(order.previewImageKey, order.previewImageUrl),
+    generatedImageUrl: await privateMediaUrl(order.generatedImageKey, order.generatedImageUrl),
+    videoUrl: await privateMediaUrl(order.videoKey, order.videoUrl),
+  };
+}
+
+// Manual preview retries only; bounded memory and no automatic generation on polling.
+const previewRetryTimes = new Map<number, number>();
+
 export const ordersRouter = router({
   /**
    * Get available story themes (public - no auth required)
    */
-  getThemes: publicProcedure.query(() => {
-    return getAvailableThemes();
+  getThemes: publicProcedure.query(async () => {
+    const catalog = await getPublicExperienceCatalog();
+    return catalog.themes.map(theme => ({ id: theme.id, label: theme.title, description: theme.description }));
   }),
 
   /**
@@ -118,6 +168,9 @@ export const ordersRouter = router({
 
       // Decode base64 and upload to S3
       const buffer = Buffer.from(input.audioBase64, "base64");
+      if (buffer.length === 0) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Please provide a real voice recording before saving." });
+      }
       const ext = input.mimeType.includes("mp3") ? "mp3" : input.mimeType.includes("wav") ? "wav" : "webm";
       const ns = getStorageNamespace(order.userId, order.id);
       const fileKey = `${ns}/voice-samples/${nanoid()}-voice.${ext}`;
@@ -154,6 +207,8 @@ export const ordersRouter = router({
         childName: z.string().min(1).max(100),
         childDescription: z.string().max(500).optional(),
         storyTheme: z.string().max(100).default("adventure"),
+        musicId: z.string().max(64).optional(),
+        narratorId: z.enum([...NARRATOR_PRESET_IDS, "personal"]).optional(),
         mimeType: z.string().default("image/jpeg"),
       })
     )
@@ -162,6 +217,10 @@ export const ordersRouter = router({
       const guestToken = userId ? null : nanoid(32);
 
       try {
+        // Resolve published settings before uploads, order insertion or provider jobs.
+        const experience = input.narratorId === undefined
+          ? await resolveNewOrderExperience(input.storyTheme, input.musicId)
+          : await resolveNewOrderExperience(input.storyTheme, input.musicId, input.narratorId);
         // Decode base64 and upload to S3
         const buffer = Buffer.from(input.imageBase64, "base64");
         const ns = userId ? `${userId}` : `guest-${guestToken}`;
@@ -173,6 +232,8 @@ export const ordersRouter = router({
           input.mimeType
         );
 
+        // Immutable private sidecar: edits/hiding later cannot change this order.
+        await saveOrderExperience(fileKey, experience);
         // Create order record
         const result = await createOrder({
           userId,
@@ -201,6 +262,9 @@ export const ordersRouter = router({
           message: "Order created successfully. Preview is being generated.",
         };
       } catch (error) {
+        if (error instanceof Error && error.name === "ExperienceCatalogValidationError") {
+          throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+        }
         const msg = error instanceof Error ? error.message.toLowerCase() : "";
         if (msg.includes("rate") || msg.includes("exceeded") || msg.includes("429") || msg.includes("too many")) {
           throw new Error("Our servers are busy right now. Please wait a moment and try again.");
@@ -226,7 +290,7 @@ export const ordersRouter = router({
       if (
         order.paymentStatus === "paid" &&
         order.storyApproved &&
-        !order.videoUrl &&
+        !(order.videoKey || order.videoUrl) &&
         !order.errorMessage &&
         !isVideoGenerating(input.orderId)
       ) {
@@ -250,7 +314,7 @@ export const ordersRouter = router({
               console.log(`[getOrder] Auto-resuming stuck scene generation for order ${input.orderId} (${stuckScenes.length} scenes stuck)`);
               scheduleVideoGeneration(input.orderId);
             }
-          } else if (order.generatedImageUrl) {
+          } else if (order.generatedImageKey || order.generatedImageUrl) {
             // No scenes yet but image is ready — resume video generation from scratch
             console.log(`[getOrder] Auto-resuming video generation (no scenes yet) for order ${input.orderId}`);
             scheduleVideoGeneration(input.orderId);
@@ -258,67 +322,88 @@ export const ordersRouter = router({
         }
       }
 
-      // If order claims to have a video (videoKey set) but the S3 object is missing,
-      // reset the order so auto-resume can regenerate it.
-      if (order.videoKey && order.status === "completed") {
+      // Viewing must never erase/recreate paid assets on an S3 access error.
+      // Order ownership/guest access was verified above. Never sign arbitrary client keys.
+      // Link failures should not hide the successfully generated story or the whole order.
+      let originalImageAccessError: string | null = null;
+      let previewImageAccessError: string | null = null;
+      const signImage = async (key: string | null | undefined, kind: "original" | "preview") => {
+        if (!key) return null;
         try {
-          const s3Region = process.env.S3_REGION;
-          const s3Bucket = process.env.S3_BUCKET;
-          const awsKeyId = process.env.AWS_ACCESS_KEY_ID;
-          const awsSecret = process.env.AWS_SECRET_ACCESS_KEY;
-          if (s3Region && s3Bucket && awsKeyId && awsSecret) {
-            const s3 = new S3Client({
-              region: s3Region,
-              credentials: { accessKeyId: awsKeyId, secretAccessKey: awsSecret },
-            });
-            await s3.send(new HeadObjectCommand({ Bucket: s3Bucket, Key: order.videoKey.replace(/^\/+/, "") }));
-            // Object exists — no action needed
-          }
-        } catch (headErr: unknown) {
-          const status = (headErr as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
-          if (status === 404 || status === 403) {
-            // Video file is missing from S3 — reset order so video is regenerated
-            console.log(`[getOrder] Video file missing from S3 for order ${input.orderId} (${status}), resetting for regeneration`);
-            const db = await getDb();
-            if (db) {
-              await db.update(orders).set({
-                videoKey: null,
-                videoUrl: null,
-                status: "processing",
-                completedAt: null,
-                errorMessage: null,
-              }).where(eq(orders.id, input.orderId));
-              // Reload the order with cleared fields
-              const resetOrder = await getOrderById(input.orderId);
-              if (resetOrder) {
-                Object.assign(order, resetOrder);
-              }
-            }
-          }
+          return (await storageGetSignedUrl(key)).url;
+        } catch {
+          const message = "This image is temporarily unavailable. Please refresh to try again.";
+          if (kind === "original") originalImageAccessError = message;
+          else previewImageAccessError = message;
+          return null;
         }
-      }
-
-      // Build public S3 URLs from stored keys (bucket has public-read policy, URLs never expire)
-      const originalImageUrl = refreshUrl(order.originalImageKey, order.originalImageUrl);
-      const generatedImageUrl = refreshUrl(order.generatedImageKey, order.generatedImageUrl);
-      const previewImageUrl = refreshUrl(order.previewImageKey, order.previewImageUrl);
-      const videoUrl = refreshUrl(order.videoKey, order.videoUrl);
+      };
+      const originalImageUrl = await signImage(order.originalImageKey, "original");
+      const generatedImageUrl = await privateMediaUrl(order.generatedImageKey, order.generatedImageUrl);
+      const previewImageUrl = await signImage(order.previewImageKey, "preview");
+      const videoUrl = await privateMediaUrl(order.videoKey, order.videoUrl);
+      const voiceSampleUrl = await privateMediaUrl(order.voiceSampleKey, order.voiceSampleUrl);
+      const previewError = order.errorMessage?.startsWith("Preview: ")
+        ? order.errorMessage.slice("Preview: ".length)
+        : null;
+      const narrationRecovery = getNarrationRecoveryState(order);
+      const narrationPending = narrationRetryPending(order);
       return {
         ...order,
+        ...await orderExperienceDisplay(order),
         originalImageUrl,
         generatedImageUrl,
         previewImageUrl,
         videoUrl,
+        voiceSampleUrl,
+        generatedImageAccessError: order.generatedImageKey && !generatedImageUrl ? "This image is temporarily unavailable. Please refresh to try again." : null,
+        videoAccessError: order.videoKey && !videoUrl ? "This video is temporarily unavailable. Please refresh to try again." : null,
+        originalImageAccessError,
+        previewImageAccessError,
+        previewError,
+        previewGenerating: isPreviewGenerating(input.orderId),
         videoGenerating: isVideoGenerating(input.orderId),
-        errorMessage: order.errorMessage || null,
+        narrationRetryPending: narrationPending,
+        narrationRetryError: narrationRecovery.error,
+        errorMessage: narrationPending
+          ? "Voice: Updating recorded narration. Your existing video remains available."
+          : order.errorMessage?.startsWith("NarrationRecovery: lease:")
+            ? narrationRecovery.error || "The narration update was interrupted. Your existing video is unchanged."
+            : order.errorMessage || null,
       };
+    }),
+
+  /** Explicit recovery for an existing unpaid preview; never accepts an S3 key. */
+  retryPreview: publicProcedure
+    .input(z.object({ orderId: z.number().int().positive(), guestToken: z.string().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const order = await verifyOrderAccess(input.orderId, ctx.user?.id, input.guestToken);
+      if (order.paymentStatus !== "unpaid") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Preview retry is only available before payment." });
+      }
+      if (order.previewImageKey || isPreviewGenerating(input.orderId)) {
+        return { scheduled: false, message: "The preview is ready or already being generated." };
+      }
+      const now = Date.now();
+      const previous = previewRetryTimes.get(input.orderId);
+      if (previous !== undefined && now - previous < 60_000) {
+        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Please wait one minute before retrying this preview." });
+      }
+      previewRetryTimes.delete(input.orderId);
+      if (previewRetryTimes.size >= 500) {
+        const oldest = previewRetryTimes.keys().next().value;
+        if (oldest !== undefined) previewRetryTimes.delete(oldest);
+      }
+      previewRetryTimes.set(input.orderId, now);
+      await schedulePreviewGeneration(input.orderId);
+      return { scheduled: true, message: "Preview generation has been queued." };
     }),
 
   /**
    * Get all orders for the current user (auth required)
    */
   getUserOrders: protectedProcedure.query(async ({ ctx }) => {
-    return getUserOrders(ctx.user.id);
+    return Promise.all((await getUserOrders(ctx.user.id)).map(signOrderListMedia));
   }),
 
   /**
@@ -469,6 +554,7 @@ export const ordersRouter = router({
         const metadata: Record<string, string> = {
           order_id: input.orderId.toString(),
           child_name: order.childName || "",
+        app_scope: getPaymentScope(),
         };
 
         if (ctx.user) {
@@ -511,6 +597,7 @@ export const ordersRouter = router({
           mode: "payment",
           client_reference_id: ctx.user?.id?.toString() || `guest-${order.id}`,
           metadata,
+          payment_intent_data: { metadata },
           line_items: [
             {
               price_data: {
@@ -585,12 +672,44 @@ export const ordersRouter = router({
         return true;
       });
 
-      return scenes;
+      return Promise.all(scenes.map(signSceneMedia));
     }),
 
-  /**
-   * Manually trigger video generation (supports guest + auth)
-   */
+  /** Recorded-voice recovery only: owner/guest must explicitly confirm credit usage. */
+  retryOwnNarration: publicProcedure
+    .input(z.object({ orderId: z.number().int().positive(), guestToken: z.string().optional(), confirm: z.literal(true) }))
+    .mutation(async ({ ctx, input }) => {
+      const order = await verifyOrderAccess(input.orderId, ctx.user?.id, input.guestToken);
+      if (order.paymentStatus !== "paid" || !order.storyApproved) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "A paid, approved story is required before retrying narration." });
+      }
+      if (!(order.voiceSampleKey || order.voiceSampleUrl)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "This order has no saved voice recording." });
+      }
+      if (!order.videoKey) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Please wait for the current MP4 to finish before retrying its narration." });
+      }
+      if (order.status !== "completed") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Please wait for the current storybook to complete before retrying its narration." });
+      }
+      assertNarrationRetryIdle(order);
+      if (isVideoGenerating(input.orderId)) {
+        throw new TRPCError({ code: "CONFLICT", message: "Video work is already running. Please wait." });
+      }
+      const now = Date.now();
+      const last = narrationRetryTimes.get(input.orderId);
+      if (last !== undefined && now - last < 60_000) {
+        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Please wait one minute before retrying narration again." });
+      }
+      if (!scheduleNarrationRecovery(input.orderId)) {
+        throw new TRPCError({ code: "CONFLICT", message: "Narration is already being updated." });
+      }
+      narrationRetryTimes.forEach((time, id) => { if (now - time >= 60_000) narrationRetryTimes.delete(id); });
+      if (narrationRetryTimes.size >= 200) narrationRetryTimes.delete(Array.from(narrationRetryTimes.keys())[0]);
+      narrationRetryTimes.set(input.orderId, now);
+      return { success: true, message: "Recorded-voice narration retry queued. Existing images and story will be kept." };
+    }),
+
   triggerVideoGeneration: publicProcedure
     .input(z.object({
       orderId: z.number(),
@@ -603,11 +722,20 @@ export const ordersRouter = router({
         input.guestToken
       );
 
+      assertNarrationRetryIdle(order);
       if (order.paymentStatus !== "paid") {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "Payment required before video generation",
         });
+      }
+
+      if (!order.storyApproved) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Please approve the story before video generation." });
+      }
+      if (!(order.generatedImageKey || order.generatedImageUrl)) {
+        await scheduleImageGeneration(input.orderId);
+        return { success: true, message: "Character generation has been queued." };
       }
 
       // Clear any previous error message when retrying
@@ -618,7 +746,7 @@ export const ordersRouter = router({
           .where(eq(orders.id, input.orderId));
       }
 
-      scheduleVideoGeneration(input.orderId);
+      scheduleVideoGeneration(input.orderId, { retryMissingScenes: true });
 
       return { success: true, message: "Video generation started" };
     }),
@@ -719,6 +847,9 @@ export const ordersRouter = router({
       }
 
       const order = result[0];
+      if (order.paymentStatus !== "paid") {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Storybook not found or link has been revoked" });
+      }
 
       // Get the scenes for this order
       const scenes = await db
@@ -732,16 +863,17 @@ export const ordersRouter = router({
         childName: order.childName,
         story: order.story,
         storyTheme: order.storyTheme,
-        generatedImageUrl: order.generatedImageUrl,
-        hasVideo: !!order.videoUrl,
+        ...await orderExperienceDisplay(order),
+        generatedImageUrl: await privateMediaUrl(order.generatedImageKey, order.generatedImageUrl),
+        hasVideo: !!(order.videoKey || order.videoUrl),
         videoKey: order.videoKey || null, // needed for download URL generation
-        scenes: scenes.map(s => ({
+        scenes: await Promise.all(scenes.map(async s => ({
           sceneIndex: s.sceneIndex,
           sceneText: s.sceneText,
-          illustrationUrl: s.illustrationUrl,
-          narrationUrl: s.narrationUrl,
+          illustrationUrl: await privateMediaUrl(s.illustrationKey, s.illustrationUrl),
+          narrationUrl: await privateMediaUrl(s.narrationKey, s.narrationUrl),
           status: s.status,
-        })),
+        }))),
       };
     }),
 
@@ -756,7 +888,7 @@ export const ordersRouter = router({
     )
     .query(async ({ input }) => {
       if (input.guestTokens.length === 0) return [];
-      return getOrdersByGuestTokens(input.guestTokens);
+      return Promise.all((await getOrdersByGuestTokens(input.guestTokens)).map(signOrderListMedia));
     }),
 
   /**
@@ -798,6 +930,7 @@ export const ordersRouter = router({
         input.guestToken
       );
 
+      assertNarrationRetryIdle(order);
       if (order.paymentStatus !== "paid") {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -829,7 +962,7 @@ export const ordersRouter = router({
   /**
    * Admin: create a Stripe promo code (uses whatever Stripe key the server has)
    */
-  adminCreatePromoCode: publicProcedure
+  adminCreatePromoCode: adminProcedure
     .input(
       z.object({
         code: z.string().min(3).max(50),
@@ -885,14 +1018,14 @@ export const ordersRouter = router({
     const allOrders = await getAllOrders();
     // Derive videoGenerating from DB status — do NOT use in-memory isVideoGenerating()
     // because Cloud Run routes requests to different instances with empty in-memory Sets.
-    return allOrders.map(order => ({
-      ...order,
+    return Promise.all(allOrders.map(async order => ({
+      ...await signOrderListMedia(order),
       videoGenerating:
         order.paymentStatus === "paid" &&
         order.status === "processing" &&
         !order.videoUrl &&
         !order.videoKey,
-    }));
+    })));
   }),
 
   /**
@@ -994,6 +1127,10 @@ export const ordersRouter = router({
         input.guestToken
       );
 
+      if (order.paymentStatus === "refunded") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "This order has been refunded." });
+      }
+
       // If already paid, nothing to do
       if (order.paymentStatus === "paid") {
         return { success: true, alreadyPaid: true };
@@ -1005,6 +1142,10 @@ export const ordersRouter = router({
 
       if (session.payment_status !== "paid") {
         return { success: false, alreadyPaid: false, status: session.payment_status };
+      }
+
+      if (!isStripeContextValid(session.livemode, session.metadata)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Payment session belongs to a different environment." });
       }
 
       // Verify the session belongs to this order
@@ -1024,9 +1165,8 @@ export const ordersRouter = router({
 
       console.log(`[VerifySession] Marked order ${input.orderId} as paid via session verification`);
 
-      // Trigger image generation (same as webhook)
-      const { scheduleImageGeneration } = await import("../jobs/imageGenerationJob");
-      scheduleImageGeneration(input.orderId);
+      // The guarded worker prevents webhook/browser-return races from regenerating assets.
+      await scheduleImageGeneration(input.orderId);
 
       return { success: true, alreadyPaid: false };
     }),
@@ -1086,36 +1226,11 @@ export const ordersRouter = router({
         throw new TRPCError({ code: "NOT_FOUND", message: "Video not ready yet" });
       }
 
-      const region = process.env.S3_REGION;
-      const accessKeyId = process.env.AWS_ACCESS_KEY_ID;
-      const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY;
-      const bucket = process.env.S3_BUCKET;
-
-      if (!region || !accessKeyId || !secretAccessKey || !bucket) {
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Storage not configured" });
+      if (order.paymentStatus !== "paid") {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Storybook not found" });
       }
-
-      const childName = order.childName || "storybook";
-      const filename = `${childName.replace(/[^a-z0-9]/gi, "-").toLowerCase()}-animated-story.mp4`;
-      const key = order.videoKey.replace(/^\/+/, "");
-
-      const client = new S3Client({
-        region,
-        credentials: { accessKeyId, secretAccessKey },
-      });
-
-      const downloadUrl = await getSignedUrl(
-        client,
-        new GetObjectCommand({
-          Bucket: bucket,
-          Key: key,
-          ResponseContentDisposition: `attachment; filename="${filename}"`,
-          ResponseContentType: "video/mp4",
-        }),
-        { expiresIn: 300 }
-      );
-
-      return { downloadUrl, filename };
+      const childName = (order.childName || "storybook").replace(/[^a-z0-9]/gi, "-").toLowerCase();
+      return privateDownloadUrl(order.videoKey, `${childName}-animated-story.mp4`, "video/mp4");
     }),
 
   /**
@@ -1132,40 +1247,27 @@ export const ordersRouter = router({
     .mutation(async ({ ctx, input }) => {
       const order = await verifyOrderAccess(input.orderId, ctx.user?.id, input.guestToken);
 
+      if (order.paymentStatus !== "paid") {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Video not ready yet" });
+      }
       if (!order.videoKey) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Video not ready yet" });
       }
 
-      const region = process.env.S3_REGION;
-      const accessKeyId = process.env.AWS_ACCESS_KEY_ID;
-      const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY;
-      const bucket = process.env.S3_BUCKET;
-
-      if (!region || !accessKeyId || !secretAccessKey || !bucket) {
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Storage not configured" });
+      const childName = (order.childName || "storybook").replace(/[^a-z0-9]/gi, "-").toLowerCase();
+      return privateDownloadUrl(order.videoKey, `${childName}-animated-story.mp4`, "video/mp4");
+    }),
+  getCharacterDownloadUrl: publicProcedure
+    .input(z.object({ orderId: z.number().int().positive(), guestToken: z.string().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const order = await verifyOrderAccess(input.orderId, ctx.user?.id, input.guestToken);
+      if (order.paymentStatus !== "paid") {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Character image not ready yet" });
       }
-
-      const childName = order.childName || "storybook";
-      const filename = `${childName.replace(/[^a-z0-9]/gi, "-").toLowerCase()}-animated-story.mp4`;
-      const key = order.videoKey.replace(/^\/+/, "");
-
-      const client = new S3Client({
-        region,
-        credentials: { accessKeyId, secretAccessKey },
-      });
-
-      const downloadUrl = await getSignedUrl(
-        client,
-        new GetObjectCommand({
-          Bucket: bucket,
-          Key: key,
-          ResponseContentDisposition: `attachment; filename="${filename}"`,
-          ResponseContentType: "video/mp4",
-        }),
-        { expiresIn: 300 } // 5-minute link — enough time to start the download
-      );
-
-      return { downloadUrl, filename };
+      if (!order.generatedImageKey) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Character image not ready yet" });
+      }
+      const childName = (order.childName || "character").replace(/[^a-z0-9]/gi, "-").toLowerCase();
+      return privateDownloadUrl(order.generatedImageKey, `${childName}-animated-character.png`, "image/png");
     }),
 });
-

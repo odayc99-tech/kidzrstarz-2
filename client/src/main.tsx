@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import superjson from "superjson";
 import { ClerkProvider } from "@clerk/clerk-react";
 import App from "./App";
-import { CLERK_PUBLISHABLE_KEY } from "./const";
+import { CLERK_AUTH_CONFIG, CLERK_PUBLISHABLE_KEY } from "./const";
 import "./index.css";
 
 const queryClient = new QueryClient();
@@ -75,11 +75,30 @@ queryClient.setDefaultOptions({
 });
 
 createRoot(document.getElementById("root")!).render(
-  <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY}>
-    <trpc.Provider client={trpcClient} queryClient={queryClient}>
-      <QueryClientProvider client={queryClient}>
-        <App />
-      </QueryClientProvider>
-    </trpc.Provider>
-  </ClerkProvider>
+  CLERK_PUBLISHABLE_KEY ? (
+    <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY}>
+      <trpc.Provider client={trpcClient} queryClient={queryClient}>
+        <QueryClientProvider client={queryClient}>
+          <App />
+        </QueryClientProvider>
+      </trpc.Provider>
+    </ClerkProvider>
+  ) : (
+    <main className="min-h-screen bg-gradient-to-br from-purple-50 via-pink-50 to-orange-50 px-6 py-16 flex items-center justify-center">
+      <section className="w-full max-w-xl rounded-3xl bg-white p-8 sm:p-12 shadow-xl border border-purple-100" aria-labelledby="auth-setup-heading">
+        <p className="font-bold text-purple-600 mb-3">KidzRstarz</p>
+        <h1 id="auth-setup-heading" className="text-3xl font-bold text-purple-950 mb-4">
+          Sign-in setup needed
+        </h1>
+        <p className="text-gray-700 mb-4" role="alert">{CLERK_AUTH_CONFIG.error}</p>
+        <p className="text-gray-600 leading-relaxed">
+          The site owner needs to configure the production Clerk publishable key
+          (<code>pk_live_</code>) as <code>VITE_CLERK_PUBLISHABLE_KEY</code>,
+          configure the matching production instance's <code>CLERK_SECRET_KEY</code>
+          (<code>sk_live_</code>) on the server, and rebuild the frontend.
+          Sign-in is unavailable until this setup is complete. No substitute account has been activated.
+        </p>
+      </section>
+    </main>
+  )
 );

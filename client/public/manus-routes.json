@@ -1,0 +1,56 @@
+{
+  "routes": [
+    {
+      "path": "/",
+      "title": "KidzRstarz \u2014 Personalized Storybooks"
+    },
+    {
+      "path": "/original",
+      "title": "Original Test Site"
+    },
+    {
+      "path": "/upload",
+      "title": "Create Your Character"
+    },
+    {
+      "path": "/checkout",
+      "title": "Preview and Checkout"
+    },
+    {
+      "path": "/dashboard",
+      "title": "My Account"
+    },
+    {
+      "path": "/storybook",
+      "title": "Storybook"
+    },
+    {
+      "path": "/my-orders",
+      "title": "My Orders"
+    },
+    {
+      "path": "/share/:token",
+      "title": "Shared Storybook"
+    },
+    {
+      "path": "/admin",
+      "title": "Administration"
+    },
+    {
+      "path": "/admin/themes",
+      "title": "Theme Manager"
+    },
+    {
+      "path": "/admin/narrators",
+      "title": "Narrator Lab"
+    },
+    {
+      "path": "/admin-login",
+      "title": "Admin Login"
+    },
+    {
+      "path": "/404",
+      "title": "Page Not Found"
+    }
+  ]
+}

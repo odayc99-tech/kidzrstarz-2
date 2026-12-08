@@ -13,13 +13,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Enable pnpm via corepack
-RUN corepack enable && corepack prepare pnpm@10 --activate
+RUN corepack enable && corepack prepare pnpm@10.18.0 --activate
 
 WORKDIR /app
 
 # ── Install dependencies ──────────────────────────────────────────────────────
 FROM base AS deps
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # pnpm-lock.yaml references patches/ — must be present before install
 COPY patches ./patches
 RUN pnpm install --frozen-lockfile
@@ -28,6 +28,7 @@ RUN pnpm install --frozen-lockfile
 FROM deps AS builder
 COPY . .
 # Build frontend (Vite → dist/public) + server (esbuild → dist/index.js)
+ARG VITE_CLERK_PUBLISHABLE_KEY
 RUN pnpm run build
 
 # ── Production image ──────────────────────────────────────────────────────────
@@ -39,6 +40,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/package.json ./package.json
 
+ENV NODE_ENV=production
 # Railway injects PORT automatically; default to 3000 for local testing
 ENV PORT=3000
 EXPOSE 3000

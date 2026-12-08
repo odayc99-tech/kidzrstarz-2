@@ -231,7 +231,7 @@ const resolveApiUrl = (): string => {
 
 const assertApiKey = () => {
   if (!resolveApiKey()) {
-    throw new Error("No LLM API key configured. Set BUILT_IN_FORGE_API_KEY or OPENAI_API_KEY.");
+    throw new Error("No story-generation API key configured. Set OPENAI_API_KEY or the explicitly configured BUILT_IN_FORGE_API_KEY.");
   }
 };
 
