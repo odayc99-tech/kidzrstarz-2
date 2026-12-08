@@ -1,8 +1,9 @@
 import { EdgeTTS } from "edge-tts-universal";
-import { storagePut } from "../storage";
+import { storagePut, storageReadBytes } from "../storage";
 import { nanoid } from "nanoid";
 import axios from "axios";
 import { getStorageNamespace } from "./storageNamespace";
+import { synthesizeStockNarrator, type StockNarratorRecipe } from "./stockNarrators";
 
 // ─── ElevenLabs Configuration ───────────────────────────────────────────────
 const ELEVENLABS_API_KEY = () => process.env.ELEVENLABS_API_KEY || "";
@@ -27,13 +28,25 @@ const DEFAULT_EDGE_VOICE = "en-US-AnaNeural";
 
 // ─── ElevenLabs Voice Cloning ───────────────────────────────────────────────
 
+function extensionForVoiceMimeType(mimeType: string): string {
+  if (mimeType.includes("mpeg")) return "mp3";
+  if (mimeType.includes("wav")) return "wav";
+  if (mimeType.includes("ogg")) return "ogg";
+  if (mimeType.includes("mp4") || mimeType.includes("m4a")) return "m4a";
+  return "webm";
+}
+
 /**
  * Clone a voice using ElevenLabs Instant Voice Cloning.
- * Downloads the voice sample from S3, uploads it to ElevenLabs, and returns the cloned voice ID.
+ *
+ * A voiceSampleKey is authoritative: bytes and MIME are read through the S3
+ * SDK, and a read failure never falls back to an unsigned legacy URL. The URL
+ * path remains solely for historical URL-only records.
  */
 export async function cloneVoiceWithElevenLabs(
   voiceSampleUrl: string,
-  voiceName: string = "Custom Voice"
+  voiceName: string = "Custom Voice",
+  voiceSampleKey?: string
 ): Promise<string | null> {
   const apiKey = ELEVENLABS_API_KEY();
   if (!apiKey) {
@@ -44,13 +57,26 @@ export async function cloneVoiceWithElevenLabs(
   try {
     console.log(`[ElevenLabs] Starting voice cloning for "${voiceName}"...`);
 
-    // Step 1: Download the voice sample from S3
-    const sampleResponse = await axios.get(voiceSampleUrl, {
-      responseType: "arraybuffer",
-      timeout: 30000,
-    });
-    const sampleBuffer = Buffer.from(sampleResponse.data);
-    console.log(`[ElevenLabs] Downloaded voice sample (${sampleBuffer.length} bytes)`);
+    let sampleBuffer: Buffer;
+    let sampleMimeType: string;
+
+    if (voiceSampleKey) {
+      const storedSample = await storageReadBytes(voiceSampleKey);
+      sampleBuffer = storedSample.data;
+      sampleMimeType = storedSample.contentType || "audio/webm";
+    } else {
+      if (!voiceSampleUrl) {
+        throw new Error("Voice sample URL is required when no canonical storage key exists");
+      }
+      const sampleResponse = await axios.get(voiceSampleUrl, {
+        responseType: "arraybuffer",
+        timeout: 30000,
+      });
+      sampleBuffer = Buffer.from(sampleResponse.data);
+      sampleMimeType = String(sampleResponse.headers?.["content-type"] || "audio/webm");
+    }
+
+    console.log(`[ElevenLabs] Read voice sample (${sampleBuffer.length} bytes)`);
 
     // Step 2: Upload to ElevenLabs for instant voice cloning
     const FormData = (await import("form-data")).default;
@@ -58,8 +84,8 @@ export async function cloneVoiceWithElevenLabs(
     form.append("name", `KidzRstarz-${voiceName}-${nanoid(6)}`);
     form.append("description", `Cloned voice for children's storybook narration - ${voiceName}`);
     form.append("files", sampleBuffer, {
-      filename: "voice-sample.webm",
-      contentType: "audio/webm",
+      filename: `voice-sample.${extensionForVoiceMimeType(sampleMimeType)}`,
+      contentType: sampleMimeType,
     });
 
     const cloneResponse = await axios.post(
@@ -193,6 +219,10 @@ async function generateWithEdgeTTS(
  * 1. If elevenlabsVoiceId is provided (cloned voice), use ElevenLabs TTS with that voice
  * 2. If ElevenLabs API key exists but no cloned voice, use ElevenLabs default voice
  * 3. Fall back to Edge TTS with a cheerful voice
+ *
+ * requireCustomVoice is for explicit customer-recording recovery only. It
+ * never substitutes a stock ElevenLabs or Edge voice when cloning/configuration
+ * is unavailable or the custom voice request fails.
  */
 export async function generateNarration(
   text: string,
@@ -201,9 +231,38 @@ export async function generateNarration(
   options?: {
     elevenlabsVoiceId?: string;
     edgeVoice?: string;
+    requireCustomVoice?: boolean;
+    stockRecipe?: StockNarratorRecipe;
   }
 ): Promise<{ audioUrl: string; audioKey: string }> {
   const apiKey = ELEVENLABS_API_KEY();
+
+  if (options?.requireCustomVoice) {
+    if (!apiKey || !options.elevenlabsVoiceId) {
+      throw new Error("Custom voice narration is unavailable");
+    }
+
+    try {
+      return await generateWithElevenLabs(text, options.elevenlabsVoiceId, userId, orderId);
+    } catch {
+      // Keep this error safe: callers should not expose provider payloads, and
+      // strict recovery must never silently fall back to a stock/Edge voice.
+      console.warn("[TTS] Custom voice narration failed");
+      throw new Error("Custom voice narration failed");
+    }
+  }
+
+  if (options?.stockRecipe) {
+    try {
+      const audio = await synthesizeStockNarrator(text, options.stockRecipe);
+      const ns = getStorageNamespace(userId, orderId);
+      const fileKey = `${ns}/narration/${nanoid()}-stock-narration.mp3`;
+      const { url: audioUrl } = await storagePut(fileKey, audio, "audio/mpeg");
+      return { audioUrl, audioKey: fileKey };
+    } catch {
+      throw new Error("Selected stock narrator could not be generated. Please try again.");
+    }
+  }
 
   // Priority 1: Use ElevenLabs with cloned voice
   if (options?.elevenlabsVoiceId && apiKey) {

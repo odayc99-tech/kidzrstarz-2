@@ -156,6 +156,9 @@ class SDKServer {
 
   private getSessionSecret() {
     const secret = ENV.cookieSecret;
+    if (secret.length < 32) {
+      throw new Error("KidzRstarz application-session signing requires a separate secret of at least 32 characters.");
+    }
     return new TextEncoder().encode(secret);
   }
 
@@ -215,9 +218,10 @@ class SDKServer {
       if (
         !isNonEmptyString(openId) ||
         !isNonEmptyString(appId) ||
-        !isNonEmptyString(name)
+        !isNonEmptyString(name) ||
+        appId !== ENV.appId
       ) {
-        console.warn("[Auth] Session payload missing required fields");
+        console.warn("[Auth] Session payload is invalid for this application");
         return null;
       }
 

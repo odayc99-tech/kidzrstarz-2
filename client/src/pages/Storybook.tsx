@@ -18,54 +18,21 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
-import { StoryPlayer } from "@/components/StoryPlayer";
+import { StoryPlayer, type MusicSelection } from "@/components/StoryPlayer";
 import { useState, useCallback, useMemo } from "react";
 import { getGuestToken, saveGuestToken } from "@/lib/guestToken";
-import { composeVideoInBrowser } from "@/lib/videoComposer";
-import { THEME_BGM, DEFAULT_BGM_VOLUME } from "@/data/themeBgm";
-
-/**
- * Download a file using the server-side proxy to bypass CORS issues.
- * Falls back to direct URL if proxy fails.
- */
-async function downloadFile(url: string, filename: string, proxyUrl?: string) {
-  const downloadUrl = proxyUrl || url;
-  try {
-    const response = await fetch(downloadUrl);
-    if (!response.ok) throw new Error(`Download failed: ${response.status}`);
-    const blob = await response.blob();
-    const blobUrl = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = blobUrl;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(blobUrl);
-  } catch {
-    // Fallback: try direct link, then open in new tab
-    try {
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.target = "_blank";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    } catch {
-      window.open(url, "_blank");
-    }
-  }
-}
+import { downloadFile } from "@/lib/downloadFile";
 
 export default function StorybookPage() {
   const { user, isAuthenticated, loading: authLoading, openSignIn } = useAuth();
   const searchString = useSearch();
-  const params = useMemo(() => new URLSearchParams(searchString), [searchString]);
+  const params = useMemo(
+    () => new URLSearchParams(searchString),
+    [searchString]
+  );
   const orderId = parseInt(params.get("orderId") || "0");
   const [justCopied, setJustCopied] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
-  const [videoProgress, setVideoProgress] = useState(0);
   const [videoStatus, setVideoStatus] = useState("");
   const [showRegenConfirm, setShowRegenConfirm] = useState(false);
 
@@ -109,19 +76,21 @@ export default function StorybookPage() {
       toast.success("Video generation started! Scenes will appear shortly.");
       refetchScenes();
     },
-    onError: (err) => {
+    onError: err => {
       toast.error(err.message);
     },
   });
 
   const regenerateStorybook = trpc.orders.regenerateStorybookStory.useMutation({
     onSuccess: () => {
-      toast.success("Storybook regeneration started! A new story and scenes will be generated.");
+      toast.success(
+        "Storybook regeneration started! A new story and scenes will be generated."
+      );
       setShowRegenConfirm(false);
       refetchOrder();
       refetchScenes();
     },
-    onError: (err) => {
+    onError: err => {
       toast.error(err.message);
       setShowRegenConfirm(false);
     },
@@ -129,17 +98,20 @@ export default function StorybookPage() {
 
   // Share link is only available for logged-in users
   const generateShareLink = trpc.orders.generateShareLink.useMutation({
-    onSuccess: (data) => {
+    onSuccess: data => {
       const fullUrl = `${window.location.origin}${data.shareUrl}`;
-      navigator.clipboard.writeText(fullUrl).then(() => {
-        toast.success("Share link copied to clipboard!");
-      }).catch(() => {
-        toast.success(`Share link: ${fullUrl}`);
-      });
+      navigator.clipboard
+        .writeText(fullUrl)
+        .then(() => {
+          toast.success("Share link copied to clipboard!");
+        })
+        .catch(() => {
+          toast.success(`Share link: ${fullUrl}`);
+        });
       setJustCopied(true);
       setTimeout(() => setJustCopied(false), 2000);
     },
-    onError: (err) => {
+    onError: err => {
       toast.error(err.message);
     },
   });
@@ -150,85 +122,63 @@ export default function StorybookPage() {
     }
   };
 
+  const getCharacterDownloadUrl =
+    trpc.orders.getCharacterDownloadUrl.useMutation();
   const handleDownloadCharacter = useCallback(async () => {
     if (!order?.generatedImageUrl) return;
     setDownloading("character");
-    const childName = order.childName || "character";
-    const safeName = childName.replace(/[^a-zA-Z0-9]/g, "_").toLowerCase();
-    const proxyUrl = `/api/download/${orderId}/character`;
-    await downloadFile(order.generatedImageUrl, `${safeName}_animated_character.png`, proxyUrl);
-    toast.success("Character image downloaded!");
-    setDownloading(null);
-  }, [order, orderId]);
+    try {
+      const { downloadUrl, filename } =
+        await getCharacterDownloadUrl.mutateAsync({
+          orderId,
+          guestToken: guestToken || undefined,
+        });
+      await downloadFile(downloadUrl, filename);
+      toast.success("Character image download started.");
+    } catch {
+      toast.error(
+        "Unable to download this image. Please refresh and try again."
+      );
+    } finally {
+      setDownloading(null);
+    }
+  }, [order, orderId, guestToken, getCharacterDownloadUrl]);
 
   const getVideoDownloadUrl = trpc.orders.getVideoDownloadUrl.useMutation();
 
   const handleDownloadVideo = useCallback(async () => {
     if (!orderId) return;
-    setDownloading("video");
-    setVideoProgress(0);
-    setVideoStatus("Preparing download...");
-    try {
-      // Prefer server-generated MP4 (already composed with narration + BGM)
-      if (order?.videoUrl) {
-        setVideoStatus("Getting download link...");
-        const { downloadUrl, filename } = await getVideoDownloadUrl.mutateAsync({
-          orderId,
-          guestToken: guestToken || undefined,
-        });
-        setVideoStatus("Downloading MP4...");
-        await downloadFile(downloadUrl, filename);
-        toast.success("Storybook video downloaded!");
-        return;
-      }
 
-      // Fallback: client-side composition if server video not ready yet
-      if (!scenes || scenes.length === 0) {
-        toast.error("No scenes available to download.");
-        return;
-      }
-      const completedScenes = scenes.filter(
-        (s) => s.status === "completed" && s.illustrationUrl
+    // videoKey is the canonical signal that the server-composed MP4 exists.
+    // A viewing URL can be unavailable temporarily while its authorized download remains valid.
+    if (!order?.videoKey) {
+      toast.info(
+        "Your final MP4 is still being prepared. Refreshing its status..."
       );
-      if (completedScenes.length === 0) {
-        toast.error("No completed scenes to download.");
-        return;
-      }
-      const theme = order?.storyTheme || "adventure";
-      const bgmConfig = THEME_BGM[theme] || THEME_BGM.adventure;
-      const videoBlob = await composeVideoInBrowser({
-        scenes: completedScenes.map((s) => ({
-          illustrationUrl: s.illustrationUrl!,
-          narrationUrl: s.narrationUrl,
-          sceneText: s.sceneText,
-        })),
-        bgmUrl: bgmConfig.url,
-        bgmVolume: DEFAULT_BGM_VOLUME,
-        onProgress: (progress, status) => {
-          setVideoProgress(Math.round(progress));
-          setVideoStatus(status);
-        },
+      void refetchOrder();
+      return;
+    }
+
+    setDownloading("video");
+    setVideoStatus("Getting secure download link...");
+    try {
+      const { downloadUrl, filename } = await getVideoDownloadUrl.mutateAsync({
+        orderId,
+        guestToken: guestToken || undefined,
       });
-      const childName = order?.childName || "storybook";
-      const safeName = childName.replace(/[^a-zA-Z0-9]/g, "_").toLowerCase();
-      const blobUrl = URL.createObjectURL(videoBlob);
-      const a = document.createElement("a");
-      a.href = blobUrl;
-      a.download = `${safeName}_storybook.mp4`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(blobUrl);
+      setVideoStatus("Downloading MP4...");
+      await downloadFile(downloadUrl, filename);
       toast.success("Storybook video downloaded!");
     } catch (err: any) {
       console.error("Video download failed:", err);
-      toast.error(`Video download failed: ${err.message || "Unknown error"}. Please try again.`);
+      toast.error(
+        `Video download failed: ${err.message || "Unknown error"}. Please try again.`
+      );
     } finally {
       setDownloading(null);
-      setVideoProgress(0);
       setVideoStatus("");
     }
-  }, [scenes, order, orderId, guestToken, getVideoDownloadUrl]);
+  }, [order?.videoKey, orderId, guestToken, getVideoDownloadUrl, refetchOrder]);
 
   const handleRegenerate = () => {
     if (showRegenConfirm) {
@@ -261,14 +211,21 @@ export default function StorybookPage() {
               Storybook Not Found
             </h2>
             <p className="text-slate-400 mb-6">
-              We couldn't find this storybook. If you created it on another device, please sign in to access it.
+              We couldn't find this storybook. If you created it on another
+              device, please sign in to access it.
             </p>
             <div className="space-y-3">
-                              <Button className="w-full bg-gradient-to-r from-purple-600 to-pink-600" onClick={() => openSignIn()}>
-                  Sign In
-                </Button>
+              <Button
+                className="w-full bg-gradient-to-r from-purple-600 to-pink-600"
+                onClick={() => openSignIn()}
+              >
+                Sign In
+              </Button>
               <Link href="/upload">
-                <Button variant="outline" className="w-full border-slate-600 text-slate-300">
+                <Button
+                  variant="outline"
+                  className="w-full border-slate-600 text-slate-300"
+                >
                   Create New Story
                 </Button>
               </Link>
@@ -290,7 +247,10 @@ export default function StorybookPage() {
             </h2>
             <p className="text-slate-400 mb-6">No order ID provided.</p>
             <Link href={isAuthenticated ? "/dashboard" : "/"}>
-              <Button variant="outline" className="border-slate-600 text-slate-300">
+              <Button
+                variant="outline"
+                className="border-slate-600 text-slate-300"
+              >
                 {isAuthenticated ? "Go to Dashboard" : "Go Home"}
               </Button>
             </Link>
@@ -301,11 +261,24 @@ export default function StorybookPage() {
   }
 
   const allScenesCompleted =
-    scenes && scenes.length > 0 && scenes.every((s) => s.status === "completed");
+    scenes && scenes.length > 0 && scenes.every(s => s.status === "completed");
   const hasScenes = scenes && scenes.length > 0;
-  const completedSceneCount = scenes?.filter(
-    (s) => s.status === "completed" && s.illustrationUrl
-  ).length || 0;
+  const completedSceneCount =
+    scenes?.filter(s => s.status === "completed" && s.illustrationUrl).length ||
+    0;
+  const hasVideoKey = Boolean(order?.videoKey);
+  const videoViewingUnavailable =
+    hasVideoKey && Boolean(order?.videoAccessError);
+  // Keep the existing regeneration guard for any already-running recovery.
+  const narrationRetryInProgress = Boolean(order?.narrationRetryPending);
+  // These fields are absent only on legacy order responses. The explicit
+  // undefined/null distinction reaches StoryPlayer unchanged.
+  const musicResponse = order as
+    | {
+        musicSelection?: MusicSelection | null;
+        musicAccessError?: string | null;
+      }
+    | undefined;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
@@ -326,7 +299,9 @@ export default function StorybookPage() {
             <div className="flex items-center gap-2">
               <Film className="w-5 h-5 text-purple-400" />
               <h1 className="text-lg font-bold text-white">
-                {order?.childName ? `${order.childName}'s Storybook` : "Animated Storybook"}
+                {order?.childName
+                  ? `${order.childName}'s Storybook`
+                  : "Animated Storybook"}
               </h1>
             </div>
           </div>
@@ -360,7 +335,12 @@ export default function StorybookPage() {
             {order?.paymentStatus === "paid" && !hasScenes && (
               <Button
                 size="sm"
-                onClick={() => triggerVideo.mutate({ orderId, guestToken: guestToken || undefined })}
+                onClick={() =>
+                  triggerVideo.mutate({
+                    orderId,
+                    guestToken: guestToken || undefined,
+                  })
+                }
                 disabled={triggerVideo.isPending}
                 className="bg-gradient-to-r from-purple-600 to-pink-600"
               >
@@ -394,11 +374,17 @@ export default function StorybookPage() {
           <div className="container flex items-center justify-between py-2.5 gap-3">
             <p className="text-sm text-purple-200">
               <UserPlus className="w-4 h-4 inline mr-1.5 -mt-0.5" />
-              <span className="font-medium">Create an account</span> to save your storybooks and share them with family.
+              <span className="font-medium">Create an account</span> to save
+              your storybooks and share them with family.
             </p>
-                          <Button variant="outline" size="sm" className="border-purple-400/50 text-purple-200 hover:bg-purple-800/50 whitespace-nowrap" onClick={() => openSignIn()}>
-                Sign In / Sign Up
-              </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-purple-400/50 text-purple-200 hover:bg-purple-800/50 whitespace-nowrap"
+              onClick={() => openSignIn()}
+            >
+              Sign In / Sign Up
+            </Button>
           </div>
         </div>
       )}
@@ -425,81 +411,101 @@ export default function StorybookPage() {
               scenes={scenes || []}
               childName={order?.childName || "Child"}
               storyTheme={order?.storyTheme}
+              musicSelection={musicResponse?.musicSelection}
+              musicError={musicResponse?.musicAccessError}
               isLoading={false}
             />
 
             {/* Download Section - only for paid orders with completed content */}
-            {order?.paymentStatus === "paid" && (order?.generatedImageUrl || allScenesCompleted) && (
-              <Card className="bg-gradient-to-r from-purple-900/50 to-pink-900/50 border-purple-500/30">
-                <CardContent className="pt-6">
-                  <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-                    <Download className="w-5 h-5 text-purple-400" />
-                    Download Your Content
-                  </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {/* Download Character Image */}
-                    {order.generatedImageUrl && (
-                      <Button
-                        onClick={handleDownloadCharacter}
-                        disabled={downloading === "character"}
-                        className="w-full bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 text-white h-auto py-3"
-                      >
-                        {downloading === "character" ? (
-                          <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                        ) : (
-                          <ImageIcon className="w-5 h-5 mr-2" />
-                        )}
-                        <div className="text-left">
-                          <div className="font-semibold">Animated Character</div>
-                          <div className="text-xs opacity-75">High-res PNG image</div>
-                        </div>
-                      </Button>
-                    )}
+            {order?.paymentStatus === "paid" &&
+              (order?.generatedImageUrl || allScenesCompleted) && (
+                <Card className="bg-gradient-to-r from-purple-900/50 to-pink-900/50 border-purple-500/30">
+                  <CardContent className="pt-6">
+                    <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                      <Download className="w-5 h-5 text-purple-400" />
+                      Download Your Content
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {/* Download Character Image */}
+                      {order.generatedImageUrl && (
+                        <Button
+                          onClick={handleDownloadCharacter}
+                          disabled={downloading === "character"}
+                          className="w-full bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 text-white h-auto py-3"
+                        >
+                          {downloading === "character" ? (
+                            <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                          ) : (
+                            <ImageIcon className="w-5 h-5 mr-2" />
+                          )}
+                          <div className="text-left">
+                            <div className="font-semibold">
+                              Animated Character
+                            </div>
+                            <div className="text-xs opacity-75">
+                              High-res PNG image
+                            </div>
+                          </div>
+                        </Button>
+                      )}
 
-                    {/* Create & Download Video (client-side composition) */}
-                    {allScenesCompleted && (
-                      <Button
-                        onClick={handleDownloadVideo}
-                        disabled={downloading === "video"}
-                        className="w-full bg-gradient-to-r from-pink-600 to-pink-700 hover:from-pink-700 hover:to-pink-800 text-white h-auto py-3 relative overflow-hidden"
-                      >
-                        {downloading === "video" ? (
-                          <>
-                            {/* Progress bar background */}
-                            <div
-                              className="absolute inset-0 bg-pink-400/20 transition-all duration-300"
-                              style={{ width: `${videoProgress}%` }}
-                            />
-                            <div className="relative flex items-center w-full">
-                              <Loader2 className="w-5 h-5 mr-2 animate-spin flex-shrink-0" />
-                              <div className="text-left min-w-0">
-                                <div className="font-semibold">{videoProgress}% — Creating Video</div>
-                                <div className="text-xs opacity-75 truncate">{videoStatus}</div>
+                      {/* Download the server-composed MP4 only after its canonical key is available. */}
+                      {allScenesCompleted && (
+                        <Button
+                          onClick={handleDownloadVideo}
+                          disabled={downloading === "video" || !hasVideoKey}
+                          className="w-full bg-gradient-to-r from-pink-600 to-pink-700 hover:from-pink-700 hover:to-pink-800 text-white h-auto py-3 relative overflow-hidden"
+                        >
+                          {downloading === "video" ? (
+                            <>
+                              <div className="relative flex items-center w-full">
+                                <Loader2 className="w-5 h-5 mr-2 animate-spin flex-shrink-0" />
+                                <div className="text-left min-w-0">
+                                  <div className="font-semibold">
+                                    Downloading MP4
+                                  </div>
+                                  <div className="text-xs opacity-75 truncate">
+                                    {videoStatus}
+                                  </div>
+                                </div>
                               </div>
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            <Film className="w-5 h-5 mr-2" />
-                            <div className="text-left">
-                              <div className="font-semibold">Create & Download Video</div>
-                              <div className="text-xs opacity-75">
-                                {order?.videoUrl ? "MP4 with narration & music" : "Compose & download video"}
+                            </>
+                          ) : (
+                            <>
+                              <Film className="w-5 h-5 mr-2" />
+                              <div className="text-left">
+                                <div className="font-semibold">
+                                  {hasVideoKey
+                                    ? "Download MP4"
+                                    : "Preparing MP4"}
+                                </div>
+                                <div className="text-xs opacity-75">
+                                  {hasVideoKey
+                                    ? "MP4 with narration & music"
+                                    : "Your scenes are ready. Final MP4 preparation is in progress."}
+                                </div>
                               </div>
-                            </div>
-                          </>
-                        )}
-                      </Button>
+                            </>
+                          )}
+                        </Button>
+                      )}
+                    </div>
+                    {videoViewingUnavailable && (
+                      <p className="text-xs text-purple-200/80 mt-3 text-center">
+                        {order?.videoAccessError} You can still download the
+                        completed MP4.
+                      </p>
                     )}
-                  </div>
-                  <p className="text-xs text-purple-300/60 mt-3 text-center">
-                    {allScenesCompleted
-                      ? "Create a full storybook video with narration and background music right in your browser, or download the high-res character image."
-                      : "Download your high-res animated character image. Video creation will be available once all scenes are generated."}
-                  </p>
-                </CardContent>
-              </Card>
-            )}
+                    <p className="text-xs text-purple-300/60 mt-3 text-center">
+                      {allScenesCompleted
+                        ? hasVideoKey
+                          ? "Download your completed storybook MP4 with narration and background music, or download the high-res character image."
+                          : "Your scenes are complete. The final MP4 is still being prepared; this page will update when it is ready to download."
+                        : "Download your high-res animated character image. Video creation will be available once all scenes are generated."}
+                    </p>
+                  </CardContent>
+                </Card>
+              )}
 
             {/* Regenerate Story Section - for paid orders */}
             {order?.paymentStatus === "paid" && allScenesCompleted && (
@@ -512,7 +518,8 @@ export default function StorybookPage() {
                         Want a Different Story?
                       </h3>
                       <p className="text-sm text-slate-400 mt-1">
-                        Regenerate with a brand new story and fresh scene illustrations.
+                        Regenerate with a brand new story and fresh scene
+                        illustrations.
                       </p>
                     </div>
                     {showRegenConfirm ? (
@@ -521,6 +528,10 @@ export default function StorybookPage() {
                           size="sm"
                           variant="ghost"
                           onClick={() => setShowRegenConfirm(false)}
+                          disabled={
+                            narrationRetryInProgress ||
+                            regenerateStorybook.isPending
+                          }
                           className="text-slate-400 hover:text-white"
                         >
                           Cancel
@@ -528,7 +539,10 @@ export default function StorybookPage() {
                         <Button
                           size="sm"
                           onClick={handleRegenerate}
-                          disabled={regenerateStorybook.isPending}
+                          disabled={
+                            narrationRetryInProgress ||
+                            regenerateStorybook.isPending
+                          }
                           className="bg-amber-600 hover:bg-amber-700 text-white"
                         >
                           {regenerateStorybook.isPending ? (
@@ -542,6 +556,7 @@ export default function StorybookPage() {
                         size="sm"
                         variant="outline"
                         onClick={handleRegenerate}
+                        disabled={narrationRetryInProgress}
                         className="border-amber-500/50 text-amber-400 hover:bg-amber-900/30 flex-shrink-0"
                       >
                         <RotateCcw className="w-4 h-4 mr-1" />

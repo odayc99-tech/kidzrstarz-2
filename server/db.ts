@@ -1,4 +1,4 @@
-import { eq, desc, inArray, isNotNull } from "drizzle-orm";
+import { eq, and, desc, inArray, isNotNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { InsertUser, users, orders, InsertOrder } from "../drizzle/schema";
 import { ENV } from './_core/env';
@@ -185,7 +185,11 @@ export async function updateOrderPayment(orderId: number, updates: {
       stripePaymentIntentId: updates.stripePaymentIntentId,
       paidAt: updates.paidAt,
     })
-    .where(eq(orders.id, orderId));
+    // Both webhook and browser-return callbacks may have read an unpaid row.
+    // Only one may transition it; duplicates/refunds never rewrite a paid lease.
+    .where(updates.paymentStatus === "paid"
+      ? and(eq(orders.id, orderId), eq(orders.paymentStatus, "unpaid"))
+      : eq(orders.id, orderId));
 }
 
 /**
@@ -223,6 +227,9 @@ export async function updateOrderWithPreview(orderId: number, updates: {
     .set({
       previewImageKey: updates.previewImageKey,
       previewImageUrl: updates.previewImageUrl,
+      // Preview-only writes must not invalidate a concurrent paid-image lease.
+      // Preserve the current DB value, never an earlier read of the timestamp.
+      updatedAt: sql`${orders.updatedAt}`,
     })
     .where(eq(orders.id, orderId));
 }

@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { ArrowRight, Sparkles } from "lucide-react";
+import { ThemeIllustration } from "@/components/ThemeCardPicker";
+import type { THEME_ARTWORK } from "@shared/themeArtwork";
 
 interface GalleryItem {
   id: number;
@@ -11,7 +13,7 @@ interface GalleryItem {
   theme: string;
   themeColor: string;
   themeGradient: string;
-  imageUrl: string;
+  themeId: keyof typeof THEME_ARTWORK;
   quote: string;
 }
 
@@ -23,8 +25,7 @@ const galleryItems: GalleryItem[] = [
     theme: "Adventure",
     themeColor: "text-emerald-600",
     themeGradient: "from-emerald-500 to-teal-600",
-    imageUrl:
-      "https://d2xsxph8kpxj0f.cloudfront.net/310519663488009170/4GL2mPjHtW2yMjS2aSQkPm/gallery-pixar-girl-1-Krcbaz34MXwsdgtEXEo6vS.webp",
+    themeId: "adventure",
     quote: "Ready for her next big adventure!",
   },
   {
@@ -34,8 +35,7 @@ const galleryItems: GalleryItem[] = [
     theme: "Space",
     themeColor: "text-blue-600",
     themeGradient: "from-blue-500 to-indigo-600",
-    imageUrl:
-      "https://d2xsxph8kpxj0f.cloudfront.net/310519663488009170/4GL2mPjHtW2yMjS2aSQkPm/gallery-pixar-boy-1-4jEv8eRVJH3VKjJYSDxVZW.webp",
+    themeId: "space",
     quote: "Exploring the galaxy, one star at a time!",
   },
   {
@@ -45,8 +45,7 @@ const galleryItems: GalleryItem[] = [
     theme: "Fairy Tale",
     themeColor: "text-purple-600",
     themeGradient: "from-purple-500 to-pink-500",
-    imageUrl:
-      "https://d2xsxph8kpxj0f.cloudfront.net/310519663488009170/4GL2mPjHtW2yMjS2aSQkPm/gallery-pixar-girl-2-GGHptumV3wBWQS4L3egThA.webp",
+    themeId: "fairytale",
     quote: "A fairy princess with a heart of gold!",
   },
   {
@@ -56,8 +55,7 @@ const galleryItems: GalleryItem[] = [
     theme: "Pirate",
     themeColor: "text-amber-600",
     themeGradient: "from-amber-500 to-orange-600",
-    imageUrl:
-      "https://d2xsxph8kpxj0f.cloudfront.net/310519663488009170/4GL2mPjHtW2yMjS2aSQkPm/gallery-pixar-boy-2-gxtfVSdTS7ZX2NZSKEGMX6.webp",
+    themeId: "pirate",
     quote: "Captain Jack and his treasure map!",
   },
   {
@@ -67,8 +65,7 @@ const galleryItems: GalleryItem[] = [
     theme: "Underwater",
     themeColor: "text-cyan-600",
     themeGradient: "from-cyan-500 to-blue-500",
-    imageUrl:
-      "https://d2xsxph8kpxj0f.cloudfront.net/310519663488009170/4GL2mPjHtW2yMjS2aSQkPm/gallery-pixar-girl-3-Fg4TtM7ES4FkdGSK2SutTC.webp",
+    themeId: "underwater",
     quote: "Diving deep into ocean wonders!",
   },
   {
@@ -78,8 +75,7 @@ const galleryItems: GalleryItem[] = [
     theme: "Dinosaur",
     themeColor: "text-green-600",
     themeGradient: "from-green-500 to-lime-600",
-    imageUrl:
-      "https://d2xsxph8kpxj0f.cloudfront.net/310519663488009170/4GL2mPjHtW2yMjS2aSQkPm/gallery-pixar-boy-3-n7imHByPfo7UVxFaVhqbWK.webp",
+    themeId: "dinosaur",
     quote: "On a prehistoric safari with his dino pal!",
   },
 ];
@@ -95,7 +91,7 @@ export default function GallerySection() {
         <div className="text-center mb-14">
           <div className="inline-flex items-center gap-2 px-4 py-2 bg-purple-100 text-purple-700 rounded-full text-sm font-medium mb-6">
             <Sparkles className="w-4 h-4" />
-            Sample Transformations
+            Sample Adventures
           </div>
           <h2 className="text-4xl md:text-5xl font-bold text-slate-900 mb-4">
             See the{" "}
@@ -105,7 +101,7 @@ export default function GallerySection() {
             in Action
           </h2>
           <p className="text-xl text-slate-600 max-w-2xl mx-auto">
-            Every child becomes the hero of their own magical story. Here are some of our favorite transformations.
+            Explore a few of the adventures you can choose. These illustrated characters are fictional samples.
           </p>
         </div>
 
@@ -120,11 +116,9 @@ export default function GallerySection() {
             >
               {/* Image */}
               <div className="aspect-[3/4] overflow-hidden">
-                <img
-                  src={item.imageUrl}
-                  alt={`${item.name}'s animated character - ${item.theme} theme`}
+                <ThemeIllustration
+                  theme={{ id: item.themeId, icon: "sparkles" }}
                   className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
-                  loading="lazy"
                 />
               </div>
 
