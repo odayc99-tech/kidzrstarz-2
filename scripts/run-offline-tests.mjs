@@ -64,6 +64,7 @@ const frontendSuites = [
   "client/src/pages/Home.homepage.test.mjs",
   "shared/themeTemplates.test.mjs",
   "client/src/components/ThemeCardPicker.test.mjs",
+  "client/src/components/SampleAdventuresSection.test.mjs",
   "client/src/components/NarratorPicker.test.mjs",
   "client/src/pages/Upload.growth.test.mjs",
 ];
