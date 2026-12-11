@@ -16,7 +16,7 @@ import {
   Heart,
   BookOpen,
 } from "lucide-react";
-import TestimonialsSection from "@/components/TestimonialsSection";
+import SampleAdventuresSection from "@/components/SampleAdventuresSection";
 import FAQSection from "@/components/FAQSection";
 import GallerySection from "@/components/GallerySection";
 import StoryDemo from "@/components/StoryDemo";
@@ -533,8 +533,8 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Testimonials */}
-      <TestimonialsSection />
+      {/* Fictional sample adventures */}
+      <SampleAdventuresSection />
 
       {/* FAQ */}
       <div id="faq">

@@ -131,7 +131,7 @@ test("synchronous playback failure and native media error remain honest and reco
 
 test("hero and pricing creation remain guest /upload links; My Account retains sign-in", () => {
   const hero = homeSource.split("{/* Hero Section - Magical & Fun */}")[1].split("{/* Inline keyframe animations */}")[0];
-  const pricing = homeSource.split("{/* Pricing */}")[1].split("{/* Testimonials */}")[0];
+  const pricing = homeSource.split("{/* Pricing */}")[1].split("{/* Fictional sample adventures */}")[0];
   for (const section of [hero, pricing]) {
     assert.match(section, /<Link href="\/upload">/);
     assert.match(section, /Create their adventure/);
@@ -149,6 +149,13 @@ test("hero and pricing creation remain guest /upload links; My Account retains s
   assert.match(pricing, /All sales final after confirmation/);
   assert.match(homeSource, /Fredoka/);
   assert.match(homeSource, /kidzrstarz-logo_5f53c312\.png/);
+});
+
+test("homepage replaces unavailable comparisons with the labeled sample section before FAQ", () => {
+  assert.match(homeSource, /import SampleAdventuresSection from "@\/components\/SampleAdventuresSection"/);
+  assert.match(homeSource, /<SampleAdventuresSection\s*\/>/);
+  assert.ok(homeSource.indexOf("<SampleAdventuresSection") < homeSource.indexOf("<FAQSection"));
+  assert.doesNotMatch(homeSource, /TestimonialsSection|TestimonialCard/);
 });
 
 test("homepage offers the live published seasonal collection before photo upload", () => {
