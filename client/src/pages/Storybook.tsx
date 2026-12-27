@@ -74,6 +74,7 @@ export default function StorybookPage() {
   const triggerVideo = trpc.orders.triggerVideoGeneration.useMutation({
     onSuccess: () => {
       toast.success("Video generation started! Scenes will appear shortly.");
+      refetchOrder();
       refetchScenes();
     },
     onError: err => {
@@ -406,6 +407,28 @@ export default function StorybookPage() {
           </Card>
         ) : (
           <div className="space-y-6">
+            {/* Paid orders that stopped generating must say so instead of looking stuck */}
+            {order?.paymentStatus === "paid" &&
+              order.status === "failed" &&
+              order.errorMessage &&
+              !hasScenes && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-3 rounded-2xl border border-red-500/40 bg-red-950/60 px-4 py-3 text-sm text-red-100"
+                >
+                  <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
+                  <div>
+                    <p className="font-semibold text-red-50">
+                      Storybook generation stopped
+                    </p>
+                    <p className="mt-0.5 text-red-200/90">
+                      {order.errorMessage} Click "Generate Storybook" above to try
+                      again.
+                    </p>
+                  </div>
+                </div>
+              )}
+
             {/* Story Player */}
             <StoryPlayer
               scenes={scenes || []}

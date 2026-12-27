@@ -3,10 +3,10 @@ import { TRPCError } from "@trpc/server";
 
 const m = vi.hoisted(() => ({
   getOrder: vi.fn(), createOrder: vi.fn(), put: vi.fn(), resolve: vi.fn(), save: vi.fn(), experience: vi.fn(), publicCatalog: vi.fn(),
-  preview: vi.fn(), story: vi.fn(), privateUrl: vi.fn(), sign: vi.fn(), select: vi.fn(),
+  preview: vi.fn(), story: vi.fn(), privateUrl: vi.fn(), sign: vi.fn(), select: vi.fn(), update: vi.fn(),
 }));
 vi.mock("../db", () => ({
-  getOrderById: m.getOrder, createOrder: m.createOrder, getDb: vi.fn(async () => ({ select: m.select })),
+  getOrderById: m.getOrder, createOrder: m.createOrder, getDb: vi.fn(async () => ({ select: m.select, update: m.update })),
   getUserOrders: vi.fn(), updateOrderPayment: vi.fn(), updateOrderWithImage: vi.fn(), updateOrderStory: vi.fn(), getAllOrders: vi.fn(),
   getOrderByGuestToken: vi.fn(), getOrdersByGuestTokens: vi.fn(), claimGuestOrders: vi.fn(),
 }));
@@ -37,6 +37,7 @@ beforeEach(() => {
   m.put.mockResolvedValue({ url: "https://example.invalid/photo" }); m.resolve.mockResolvedValue(snapshot); m.save.mockResolvedValue(undefined);
   m.experience.mockResolvedValue(snapshot); m.privateUrl.mockResolvedValue("https://example.invalid/signed"); m.sign.mockResolvedValue({ url: "https://example.invalid/signed" });
   m.select.mockImplementation(() => { const b: any = { from: () => b, where: () => b, limit: async () => [{ ...order }], orderBy: async () => [] }; return b; });
+  m.update.mockImplementation(() => { const b: any = { set: () => b, where: async () => undefined }; return b; });
 });
 
 describe("new order experience", () => {
@@ -136,5 +137,17 @@ describe("new narrator input and safe public display", () => {
   it("rejects an empty recording instead of fabricating a saved personal voice", async () => {
     await expect(caller().uploadVoiceSample({ orderId: 4, audioBase64: "", mimeType: "audio/webm" })).rejects.toThrow("real voice recording");
     expect(m.put).not.toHaveBeenCalled();
+  });
+  it("stores a recorded sample with a plain audio MIME type instead of codec parameters", async () => {
+    await caller().uploadVoiceSample({
+      orderId: 4,
+      audioBase64: Buffer.from("recorded-voice").toString("base64"),
+      mimeType: "audio/webm;codecs=opus",
+    });
+    expect(m.put).toHaveBeenCalledWith(
+      expect.stringMatching(/^7\/voice-samples\/.+-voice\.webm$/),
+      Buffer.from("recorded-voice"),
+      "audio/webm"
+    );
   });
 });

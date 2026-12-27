@@ -34,6 +34,7 @@ const suites = [
   "server/services/ttsService.paid.repair.test.ts",
   "server/services/videoCompatibility.repair.test.ts",
   "server/services/videoComposition.paid.repair.test.ts",
+  "server/services/voiceSample.test.ts",
   "server/storage.repair.test.ts",
   "server/storybook.download.repair.test.ts",
   "server/storybook.narration.repair.test.ts",
@@ -68,6 +69,7 @@ const frontendSuites = [
   "client/src/components/NarratorPicker.test.mjs",
   "client/src/pages/Upload.growth.test.mjs",
   "client/src/pages/Checkout.payment.test.mjs",
+  "client/src/pages/Storybook.failure.test.mjs",
 ];
 const frontendResult = spawnSync(process.execPath, ["--test", ...frontendSuites], {
   cwd: root, env, stdio: "inherit",

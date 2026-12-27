@@ -452,6 +452,8 @@ describe("videoGenerationJob paid private-S3 repair", () => {
     mocks.getOrderById.mockResolvedValue(order({ voiceSampleKey: "orders/22/voice.webm" }));
     mocks.cloneVoiceWithElevenLabs.mockResolvedValue(null);
     await expect(processVideoGeneration(22)).rejects.toThrow("Recorded voice cloning failed");
+    expect(database.state.errorMessage).toContain("couldn't prepare your recorded voice");
+    expect(database.state.errorMessage).toContain("Generate Storybook");
     expect(mocks.generateImage).not.toHaveBeenCalled();
     expect(mocks.generateNarration).not.toHaveBeenCalled();
     expect(mocks.composeStorybookVideo).not.toHaveBeenCalled();

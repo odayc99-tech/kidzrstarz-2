@@ -28,6 +28,7 @@ import { scheduleVideoGeneration, isVideoGenerating } from "../jobs/videoGenerat
 import { scheduleNarrationRecovery, isNarrationRecovering, getNarrationRecoveryState } from "../jobs/narrationRecoveryJob";
 import { getAvailableVoices } from "../services/ttsService";
 import { getAvailableThemes } from "../services/storyGeneration";
+import { baseAudioMimeType, extensionForVoiceMimeType } from "../services/voiceSample";
 import { getStorageNamespace } from "../services/storageNamespace";
 import { getPublicExperienceCatalog, resolveNewOrderExperience, saveOrderExperience, getOrderExperience } from "../services/experienceCatalog";
 import type { MusicSelection } from "../../shared/experienceCatalog";
@@ -171,14 +172,17 @@ export const ordersRouter = router({
       if (buffer.length === 0) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Please provide a real voice recording before saving." });
       }
-      const ext = input.mimeType.includes("mp3") ? "mp3" : input.mimeType.includes("wav") ? "wav" : "webm";
+      // Browsers report recorded blobs as "audio/webm;codecs=opus"; store the
+      // plain audio type so S3 metadata and ElevenLabs both see a clean MIME.
+      const contentType = baseAudioMimeType(input.mimeType);
+      const ext = extensionForVoiceMimeType(contentType);
       const ns = getStorageNamespace(order.userId, order.id);
       const fileKey = `${ns}/voice-samples/${nanoid()}-voice.${ext}`;
 
       const { url: voiceUrl } = await storagePut(
         fileKey,
         buffer,
-        input.mimeType
+        contentType
       );
 
       // Update order with voice sample

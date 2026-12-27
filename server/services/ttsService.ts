@@ -4,6 +4,7 @@ import { nanoid } from "nanoid";
 import axios from "axios";
 import { getStorageNamespace } from "./storageNamespace";
 import { synthesizeStockNarrator, type StockNarratorRecipe } from "./stockNarrators";
+import { prepareVoiceSampleForCloning } from "./voiceSample";
 
 // ─── ElevenLabs Configuration ───────────────────────────────────────────────
 const ELEVENLABS_API_KEY = () => process.env.ELEVENLABS_API_KEY || "";
@@ -52,14 +53,6 @@ const DEFAULT_EDGE_VOICE = "en-US-AnaNeural";
 
 // ─── ElevenLabs Voice Cloning ───────────────────────────────────────────────
 
-function extensionForVoiceMimeType(mimeType: string): string {
-  if (mimeType.includes("mpeg")) return "mp3";
-  if (mimeType.includes("wav")) return "wav";
-  if (mimeType.includes("ogg")) return "ogg";
-  if (mimeType.includes("mp4") || mimeType.includes("m4a")) return "m4a";
-  return "webm";
-}
-
 /**
  * Clone a voice using ElevenLabs Instant Voice Cloning.
  *
@@ -102,14 +95,22 @@ export async function cloneVoiceWithElevenLabs(
 
     console.log(`[ElevenLabs] Read voice sample (${sampleBuffer.length} bytes)`);
 
+    // Raw browser recordings arrive quiet, stereo, and with MIME parameters
+    // such as ";codecs=opus". Normalize to a clean, loudness-balanced mono MP3
+    // so cloning receives audio ElevenLabs can reliably accept.
+    const prepared = await prepareVoiceSampleForCloning(sampleBuffer, sampleMimeType);
+    console.log(
+      `[ElevenLabs] Prepared voice sample (${prepared.data.length} bytes, ${prepared.contentType})`
+    );
+
     // Step 2: Upload to ElevenLabs for instant voice cloning
     const FormData = (await import("form-data")).default;
     const form = new FormData();
     form.append("name", `KidzRstarz-${voiceName}-${nanoid(6)}`);
     form.append("description", `Cloned voice for children's storybook narration - ${voiceName}`);
-    form.append("files", sampleBuffer, {
-      filename: `voice-sample.${extensionForVoiceMimeType(sampleMimeType)}`,
-      contentType: sampleMimeType,
+    form.append("files", prepared.data, {
+      filename: prepared.filename,
+      contentType: prepared.contentType,
     });
 
     const cloneResponse = await axios.post(
