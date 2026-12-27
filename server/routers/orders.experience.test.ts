@@ -96,11 +96,27 @@ describe("authorized saved experience display", () => {
 
 
 describe("new narrator input and safe public display", () => {
-  it.each(["playful", "robot", "bedtime", "personal"] as const)("resolves the selected %s before uploads or database insertion", async narratorId => {
+  it.each(["playful", "robot", "bedtime"] as const)("resolves the selected %s before uploads or database insertion", async narratorId => {
     await caller().createOrder({ imageBase64: "ZmFrZQ==", childName: "Test", storyTheme: "snow-day", narratorId });
     expect(m.resolve).toHaveBeenCalledWith("snow-day", undefined, narratorId);
     expect(m.resolve.mock.invocationCallOrder[0]).toBeLessThan(m.put.mock.invocationCallOrder[0]);
     expect(m.save.mock.invocationCallOrder[0]).toBeLessThan(m.createOrder.mock.invocationCallOrder[0]);
+  });
+  it("surfaces the retired personal-voice message and creates nothing when a stale page requests it", async () => {
+    m.resolve.mockRejectedValueOnce(
+      Object.assign(
+        new Error("Your own voice is no longer available. Please choose one of our storytellers."),
+        { name: "ExperienceCatalogValidationError" }
+      )
+    );
+    await expect(
+      caller().createOrder({ imageBase64: "ZmFrZQ==", childName: "Test", storyTheme: "snow-day", narratorId: "personal" })
+    ).rejects.toThrow("Your own voice is no longer available");
+    expect(m.put).not.toHaveBeenCalled();
+    expect(m.save).not.toHaveBeenCalled();
+    expect(m.createOrder).not.toHaveBeenCalled();
+    expect(m.preview).not.toHaveBeenCalled();
+    expect(m.story).not.toHaveBeenCalled();
   });
   it.each(["unknown", "Playful", "robot/../bedtime", "", null, 1])("rejects invalid narrator input %s before uploads, catalog/database access or jobs", async narratorId => {
     await expect(caller().createOrder({ imageBase64: "ZmFrZQ==", childName: "Test", narratorId: narratorId as any })).rejects.toThrow();
