@@ -414,6 +414,11 @@ export default function StorybookPage() {
               musicSelection={musicResponse?.musicSelection}
               musicError={musicResponse?.musicAccessError}
               isLoading={false}
+              emptyMessage={
+                order?.paymentStatus === "paid"
+                  ? "Your animated storybook is being generated — scenes will appear here shortly"
+                  : "Your animated storybook will appear here after payment"
+              }
             />
 
             {/* Download Section - only for paid orders with completed content */}

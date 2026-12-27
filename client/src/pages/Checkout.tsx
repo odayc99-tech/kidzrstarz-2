@@ -96,6 +96,8 @@ export default function CheckoutPage() {
       refetchInterval: (query) => {
         const data = query.state.data;
         if (!data) return false;
+        // Keep checking quickly until the payment return is confirmed.
+        if (paymentPending) return 3000;
         if (data.previewGenerating) return 3000;
         if (!data.previewImageUrl && !data.previewError && !data.previewImageAccessError && data.status === "pending") return 3000;
         if (!data.story) return 3000;
@@ -132,26 +134,35 @@ export default function CheckoutPage() {
     retryPreviewMutation.mutate({ orderId, guestToken: guestToken || undefined });
   };
 
+  // Server-side confirmation fallback: verifies the Stripe Checkout Session
+  // directly, so a delayed or missed webhook never leaves a paid order stuck.
+  const verifyStripeSession = trpc.orders.verifyStripeSession.useMutation();
+  const [paymentSlow, setPaymentSlow] = useState(false);
+
   // Show toast for payment result from Stripe redirect
   useEffect(() => {
     if (paymentResult === "success") {
       toast.success("Payment received! Processing your order...");
       setPaymentPending(true);
+      const sessionId = searchParams.get("session_id");
       const newParams = new URLSearchParams(searchString);
       newParams.delete("payment");
       newParams.delete("from_webdev");
       setLocation(`/checkout?${newParams.toString()}`, { replace: true });
-      const pollInterval = setInterval(() => {
-        refetch();
-      }, 2000);
-      const timeout = setTimeout(() => {
-        clearInterval(pollInterval);
-        setPaymentPending(false);
-      }, 60000);
-      return () => {
-        clearInterval(pollInterval);
-        clearTimeout(timeout);
-      };
+
+      if (sessionId && orderId > 0) {
+        verifyStripeSession
+          .mutateAsync({ orderId, sessionId, guestToken: guestToken || undefined })
+          .then(result => {
+            if (result.success) {
+              refetch();
+            }
+          })
+          .catch(error => {
+            // The webhook and the polling below are still watching the order.
+            console.warn("Stripe session verification failed:", error);
+          });
+      }
     } else if (paymentResult === "cancelled") {
       toast.info("Payment was cancelled. You can try again when ready.");
       const newParams = new URLSearchParams(searchString);
@@ -159,6 +170,17 @@ export default function CheckoutPage() {
       setLocation(`/checkout?${newParams.toString()}`, { replace: true });
     }
   }, [paymentResult]);
+
+  // If confirmation takes longer than usual, explain that the payment is still
+  // being verified instead of inviting a second payment.
+  useEffect(() => {
+    if (!paymentPending) {
+      setPaymentSlow(false);
+      return;
+    }
+    const timeout = setTimeout(() => setPaymentSlow(true), 45000);
+    return () => clearTimeout(timeout);
+  }, [paymentPending]);
 
   // Stop paymentPending once order is marked as paid
   useEffect(() => {
@@ -766,6 +788,19 @@ export default function CheckoutPage() {
                     <div className="flex items-center justify-center gap-2 text-yellow-600">
                       <span className="text-sm">Please wait...</span>
                     </div>
+                    {paymentSlow && (
+                      <div className="mt-4">
+                        <p className="text-sm text-yellow-700 mb-3">
+                          This is taking a little longer than usual. If you
+                          completed payment, it will still be confirmed
+                          automatically — please don't pay again.
+                        </p>
+                        <Button variant="outline" size="sm" onClick={() => refetch()}>
+                          <RefreshCw className="w-4 h-4 mr-2" />
+                          Check payment status
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -905,6 +940,8 @@ function StripeCheckoutButton({
         orderId,
         guestToken: guestToken || undefined,
         promoCode: promoCode || undefined,
+        // The server prefers an explicit origin for Stripe's success/cancel URLs.
+        origin: window.location.origin,
       });
     } catch (error) {
       setLoading(false);

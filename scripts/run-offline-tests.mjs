@@ -67,6 +67,7 @@ const frontendSuites = [
   "client/src/components/SampleAdventuresSection.test.mjs",
   "client/src/components/NarratorPicker.test.mjs",
   "client/src/pages/Upload.growth.test.mjs",
+  "client/src/pages/Checkout.payment.test.mjs",
 ];
 const frontendResult = spawnSync(process.execPath, ["--test", ...frontendSuites], {
   cwd: root, env, stdio: "inherit",
