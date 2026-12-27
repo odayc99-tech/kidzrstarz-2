@@ -8,6 +8,10 @@ import {
   generateNarration,
   cloneVoiceWithElevenLabs,
 } from "../services/ttsService";
+import {
+  VoiceCloneFailure,
+  getLastVoiceCloneFailure,
+} from "../services/voiceCloneFailure";
 import { nanoid } from "nanoid";
 import { storagePut, storageReadBytes } from "../storage";
 import { applyBrandWatermark } from "../services/watermark";
@@ -430,9 +434,7 @@ async function cloneVoiceIfNeeded(
       await renewVideoClaim(db, orderId, claim, { elevenlabsVoiceId: clonedId });
       console.log(`[VideoJob] Voice cloned and saved: ${clonedId}`);
     } else {
-      throw new Error(
-        "Recorded voice cloning failed. Check ElevenLabs capacity and try again."
-      );
+      throw new VoiceCloneFailure(getLastVoiceCloneFailure());
     }
   }
 
@@ -781,9 +783,11 @@ async function runVideoGeneration(
     console.error(`[VideoJob] Error processing order ${orderId}:`, error);
     // Voice-clone failures are actionable by the customer (re-record or pick
     // a narrator), so say that instead of the generic generation message.
+    // The provider's reason (e.g. voice_limit_exceeded, quota_exceeded) is
+    // included so the storybook page shows why cloning was rejected.
     const failureMessage =
-      error instanceof Error && error.message.startsWith("Recorded voice cloning failed")
-        ? "Video: we couldn't prepare your recorded voice. Please re-record your voice or choose a narrator, then click Generate Storybook."
+      error instanceof VoiceCloneFailure
+        ? `Video: we couldn't prepare your recorded voice${error.detail ? ` (${error.detail})` : ""}. Please re-record your voice or choose a narrator, then click Generate Storybook.`
         : undefined;
     await releaseVideoClaimAsFailed(db, orderId, claim, failureMessage);
     // The scheduler may notify, but must not perform any unfenced error write.

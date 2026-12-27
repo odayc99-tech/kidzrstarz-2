@@ -50,12 +50,18 @@ vi.mock("./voiceSample", async importOriginal => {
   };
 });
 
-import { cloneVoiceWithElevenLabs, generateNarration } from "./ttsService";
+import {
+  cloneVoiceWithElevenLabs,
+  describeElevenLabsCloneError,
+  generateNarration,
+} from "./ttsService";
 import { prepareVoiceSampleForCloning } from "./voiceSample";
+import { clearVoiceCloneFailure, getLastVoiceCloneFailure } from "./voiceCloneFailure";
 
 describe("ttsService paid private-S3 voice repair", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearVoiceCloneFailure();
     vi.stubEnv("ELEVENLABS_API_KEY", "offline-test-key");
     mocks.nanoid.mockReturnValue("abc123");
     mocks.formHeaders.mockReturnValue({ "content-type": "multipart/form-data; boundary=test" });
@@ -161,6 +167,71 @@ describe("ttsService paid private-S3 voice repair", () => {
       Buffer.from("normalized-mp3"),
       { filename: "voice-sample.mp3", contentType: "audio/mpeg" }
     );
+  });
+
+  it("records the ElevenLabs rejection reason when cloning fails and clears it after a later success", async () => {
+    mocks.storageReadBytes.mockResolvedValue({
+      key: "orders/22/voice/raw.webm",
+      data: Buffer.from("raw-quiet-recording"),
+      contentType: "audio/webm",
+    });
+    mocks.axiosIsAxiosError.mockImplementation(
+      (error: unknown) => Boolean((error as { isAxiosError?: boolean } | null)?.isAxiosError)
+    );
+    mocks.axiosPost.mockRejectedValueOnce(
+      Object.assign(new Error("Request failed with status code 422"), {
+        isAxiosError: true,
+        response: {
+          status: 422,
+          data: {
+            detail: {
+              status: "voice_limit_exceeded",
+              message: "You have reached your maximum number of custom voices.",
+            },
+          },
+        },
+      })
+    );
+
+    const failed = await cloneVoiceWithElevenLabs("", "Ari", "orders/22/voice/raw.webm");
+
+    expect(failed).toBeNull();
+    expect(getLastVoiceCloneFailure()).toBe(
+      "ElevenLabs HTTP 422: voice_limit_exceeded - You have reached your maximum number of custom voices."
+    );
+
+    mocks.axiosPost.mockResolvedValueOnce({ data: { voice_id: "cloned-again" } });
+    const cloned = await cloneVoiceWithElevenLabs("", "Ari", "orders/22/voice/raw.webm");
+
+    expect(cloned).toBe("cloned-again");
+    expect(getLastVoiceCloneFailure()).toBeNull();
+  });
+
+  it("formats ElevenLabs error payloads into a short reason for the order message", () => {
+    mocks.axiosIsAxiosError.mockImplementation(
+      (error: unknown) => Boolean((error as { isAxiosError?: boolean } | null)?.isAxiosError)
+    );
+
+    expect(
+      describeElevenLabsCloneError({
+        isAxiosError: true,
+        message: "Request failed with status code 401",
+        response: {
+          status: 401,
+          data: { detail: { status: "quota_exceeded", message: "This request exceeds your quota." } },
+        },
+      })
+    ).toBe("ElevenLabs HTTP 401: quota_exceeded - This request exceeds your quota.");
+
+    expect(
+      describeElevenLabsCloneError({
+        isAxiosError: true,
+        message: "Request failed with status code 422",
+        response: { status: 422, data: { detail: "Invalid audio file" } },
+      })
+    ).toBe("ElevenLabs HTTP 422: Invalid audio file");
+
+    expect(describeElevenLabsCloneError(new Error("socket hang up"))).toBe("socket hang up");
   });
 
   it("requires a configured cloned voice in strict custom-voice mode and never reaches fallback providers", async () => {

@@ -74,6 +74,7 @@ vi.mock("../services/musicAssets", () => ({ getOrderExperience: mocks.getOrderEx
 
 import { isVideoGenerating, processVideoGeneration, scheduleVideoGeneration } from "./videoGenerationJob";
 import { getStockNarratorDefinition } from "../services/stockNarrators";
+import { clearVoiceCloneFailure, recordVoiceCloneFailure } from "../services/voiceCloneFailure";
 
 type TestScene = {
   id: number;
@@ -457,6 +458,26 @@ describe("videoGenerationJob paid private-S3 repair", () => {
     expect(mocks.generateImage).not.toHaveBeenCalled();
     expect(mocks.generateNarration).not.toHaveBeenCalled();
     expect(mocks.composeStorybookVideo).not.toHaveBeenCalled();
+  });
+
+  it("shows the ElevenLabs rejection reason on the failed order so the cause is visible", async () => {
+    const database = createDatabase();
+    mocks.getDb.mockResolvedValue(database.db);
+    mocks.getOrderById.mockResolvedValue(order({ voiceSampleKey: "orders/22/voice.webm" }));
+    mocks.cloneVoiceWithElevenLabs.mockResolvedValue(null);
+    recordVoiceCloneFailure(
+      "ElevenLabs HTTP 422: voice_limit_exceeded - Maximum number of custom voices reached."
+    );
+    try {
+      await expect(processVideoGeneration(22)).rejects.toThrow("Recorded voice cloning failed");
+      expect(database.state.errorMessage).toContain("couldn't prepare your recorded voice");
+      expect(database.state.errorMessage).toContain(
+        "ElevenLabs HTTP 422: voice_limit_exceeded - Maximum number of custom voices reached."
+      );
+      expect(database.state.errorMessage).toContain("Generate Storybook");
+    } finally {
+      clearVoiceCloneFailure();
+    }
   });
 
   it("preserves an existing illustration and fails instead of silently completing a custom-voice audio failure", async () => {
