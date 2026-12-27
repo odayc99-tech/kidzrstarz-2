@@ -214,8 +214,8 @@ describe("approved stock narrator runtime and public sample contract", () => {
     expect(m.post).toHaveBeenCalledOnce();
     expect(m.post.mock.calls[0][0]).toBe("https://api.elevenlabs.io/v1/text-to-speech/saved-custom");
     expect(m.post.mock.calls[0][1]).toEqual({
-      text: "Personal scene.", model_id: "eleven_multilingual_v2",
-      voice_settings: { stability: 0.65, similarity_boost: 0.8, style: 0.35, use_speaker_boost: true },
+      text: "[warm, playful storytelling] Personal scene.", model_id: "eleven_v4",
+      voice_settings: { stability: 0.46, similarity_boost: 0.75 },
     });
     expect(m.execFile).not.toHaveBeenCalled();
   });
@@ -226,7 +226,11 @@ describe("approved stock narrator runtime and public sample contract", () => {
       elevenlabsVoiceId: failure === "missing voice" ? undefined : "saved-custom",
       requireCustomVoice: true, stockRecipe: getStockNarratorDefinition("playful").recipe,
     })).rejects.toThrow(failure === "provider failure" ? "Custom voice narration failed" : "Custom voice narration is unavailable");
-    expect(m.post).toHaveBeenCalledTimes(failure === "provider failure" ? 1 : 0);
+    // A provider failure retries the same cloned voice once on the legacy model.
+    expect(m.post).toHaveBeenCalledTimes(failure === "provider failure" ? 2 : 0);
+    for (const call of m.post.mock.calls) {
+      expect(call[0]).toBe("https://api.elevenlabs.io/v1/text-to-speech/saved-custom");
+    }
     expect(m.put).not.toHaveBeenCalled();
     expect(m.edge).not.toHaveBeenCalled();
   });
