@@ -328,7 +328,9 @@ export default function UploadPage() {
 
       mediaRecorder.onstop = () => {
         const blob = new Blob(chunksRef.current, {
-          type: mediaRecorder.mimeType || "audio/webm",
+          // Drop codec parameters (";codecs=opus"): the upload stores a plain
+          // audio/webm type that ElevenLabs accepts for voice cloning.
+          type: (mediaRecorder.mimeType || "audio/webm").split(";")[0],
         });
         setVoiceBlob(blob);
         setVoiceUrl(URL.createObjectURL(blob));

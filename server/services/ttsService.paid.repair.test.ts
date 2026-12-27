@@ -38,8 +38,20 @@ vi.mock("form-data", () => ({
 vi.mock("nanoid", () => ({ nanoid: mocks.nanoid }));
 vi.mock("edge-tts-universal", () => ({ EdgeTTS: class {} }));
 vi.mock("./storageNamespace", () => ({ getStorageNamespace: vi.fn(() => "orders/22") }));
+vi.mock("./voiceSample", async importOriginal => {
+  const actual = await importOriginal<typeof import("./voiceSample")>();
+  return {
+    ...actual,
+    prepareVoiceSampleForCloning: vi.fn(async (data: Buffer, mimeType: string | null | undefined) => ({
+      data,
+      filename: `voice-sample.${actual.extensionForVoiceMimeType(mimeType)}`,
+      contentType: actual.baseAudioMimeType(mimeType),
+    })),
+  };
+});
 
 import { cloneVoiceWithElevenLabs, generateNarration } from "./ttsService";
+import { prepareVoiceSampleForCloning } from "./voiceSample";
 
 describe("ttsService paid private-S3 voice repair", () => {
   beforeEach(() => {
@@ -118,6 +130,36 @@ describe("ttsService paid private-S3 voice repair", () => {
       "files",
       Buffer.from("legacy-voice"),
       { filename: "voice-sample.ogg", contentType: "audio/ogg" }
+    );
+  });
+
+  it("uploads the prepared, loudness-normalized sample instead of the raw recording", async () => {
+    mocks.storageReadBytes.mockResolvedValue({
+      key: "orders/22/voice/raw.webm",
+      data: Buffer.from("raw-quiet-recording"),
+      contentType: "audio/webm;codecs=opus",
+    });
+    vi.mocked(prepareVoiceSampleForCloning).mockResolvedValueOnce({
+      data: Buffer.from("normalized-mp3"),
+      filename: "voice-sample.mp3",
+      contentType: "audio/mpeg",
+    });
+
+    const voiceId = await cloneVoiceWithElevenLabs(
+      "https://unsigned.invalid/raw.webm",
+      "Ari",
+      "orders/22/voice/raw.webm"
+    );
+
+    expect(voiceId).toBe("cloned-private-voice");
+    expect(prepareVoiceSampleForCloning).toHaveBeenCalledWith(
+      Buffer.from("raw-quiet-recording"),
+      "audio/webm;codecs=opus"
+    );
+    expect(mocks.formAppend).toHaveBeenCalledWith(
+      "files",
+      Buffer.from("normalized-mp3"),
+      { filename: "voice-sample.mp3", contentType: "audio/mpeg" }
     );
   });
 
