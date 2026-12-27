@@ -12,6 +12,30 @@ const ELEVENLABS_BASE_URL = "https://api.elevenlabs.io/v1";
 // Default ElevenLabs voice for children's stories (cheerful, warm)
 const ELEVENLABS_DEFAULT_VOICE_ID = "EXAVITQu4vr4xnSDxMaL"; // "Sarah" - soft, warm, young female
 
+// ─── Personal (cloned) voice settings ───────────────────────────────────────
+// Eleven v4 is ElevenLabs' most accurate model for instant voice clones and
+// the same model the stock "Bubbles" narrator already uses. v4 accepts only
+// stability and similarity_boost; pacing and tone are directed with inline
+// audio tags. The legacy multilingual settings (style 0.35, stability 0.65)
+// made cloned voices sound slow and synthetic.
+const PERSONAL_VOICE_MODEL = "eleven_v4";
+const PERSONAL_VOICE_DELIVERY_PREFIX = "[warm, playful storytelling] ";
+const PERSONAL_VOICE_SETTINGS_V4 = {
+  stability: 0.46,
+  similarity_boost: 0.75,
+} as const;
+
+// Same-voice retry for voices where Eleven v4 is unavailable. Tuned for
+// natural pacing: no style exaggeration and a slightly quicker speed.
+const PERSONAL_VOICE_FALLBACK_MODEL = "eleven_multilingual_v2";
+const PERSONAL_VOICE_SETTINGS_V2 = {
+  stability: 0.5,
+  similarity_boost: 0.8,
+  style: 0.15,
+  speed: 1.06,
+  use_speaker_boost: true,
+} as const;
+
 /**
  * Available cheerful, natural-sounding Edge TTS voices (fallback).
  */
@@ -124,23 +148,72 @@ export async function cloneVoiceWithElevenLabs(
 
 /**
  * Generate narration using ElevenLabs TTS with a specific voice ID.
+ *
+ * Personal (cloned) voices use Eleven v4, which reproduces the recorded voice
+ * far more faithfully than the legacy multilingual model. If v4 is rejected
+ * for that voice, the same cloned voice is retried once on the legacy model
+ * with tuned settings — never a different voice.
  */
 async function generateWithElevenLabs(
   text: string,
   voiceId: string,
   userId: number | null,
-  orderId: number
+  orderId: number,
+  options?: { personalVoice?: boolean }
 ): Promise<{ audioUrl: string; audioKey: string }> {
   const apiKey = ELEVENLABS_API_KEY();
   if (!apiKey) {
     throw new Error("ElevenLabs API key not configured");
   }
 
-  console.log(`[ElevenLabs] Generating TTS with voice ${voiceId} for text (${text.length} chars)`);
+  const personalVoice = Boolean(options?.personalVoice);
 
-  const response = await axios.post(
-    `${ELEVENLABS_BASE_URL}/text-to-speech/${voiceId}`,
-    {
+  const synthesize = async (payload: Record<string, unknown>): Promise<Buffer> => {
+    const response = await axios.post(
+      `${ELEVENLABS_BASE_URL}/text-to-speech/${voiceId}`,
+      payload,
+      {
+        headers: {
+          "xi-api-key": apiKey,
+          "Content-Type": "application/json",
+          Accept: "audio/mpeg",
+        },
+        responseType: "arraybuffer",
+        timeout: 60000,
+      }
+    );
+    const audio = Buffer.from(response.data);
+    if (audio.length === 0) {
+      throw new Error("ElevenLabs returned empty audio");
+    }
+    return audio;
+  };
+
+  console.log(
+    `[ElevenLabs] Generating TTS with voice ${voiceId} (${personalVoice ? PERSONAL_VOICE_MODEL : PERSONAL_VOICE_FALLBACK_MODEL}) for text (${text.length} chars)`
+  );
+
+  let audioBuffer: Buffer;
+  if (personalVoice) {
+    try {
+      audioBuffer = await synthesize({
+        text: `${PERSONAL_VOICE_DELIVERY_PREFIX}${text}`,
+        model_id: PERSONAL_VOICE_MODEL,
+        voice_settings: PERSONAL_VOICE_SETTINGS_V4,
+      });
+    } catch (v4Error) {
+      console.warn(
+        `[ElevenLabs] Eleven v4 narration failed for cloned voice, retrying with legacy model:`,
+        v4Error instanceof Error ? v4Error.message : v4Error
+      );
+      audioBuffer = await synthesize({
+        text,
+        model_id: PERSONAL_VOICE_FALLBACK_MODEL,
+        voice_settings: PERSONAL_VOICE_SETTINGS_V2,
+      });
+    }
+  } else {
+    audioBuffer = await synthesize({
       text,
       model_id: "eleven_multilingual_v2",
       voice_settings: {
@@ -149,21 +222,7 @@ async function generateWithElevenLabs(
         style: 0.35,
         use_speaker_boost: true,
       },
-    },
-    {
-      headers: {
-        "xi-api-key": apiKey,
-        "Content-Type": "application/json",
-        Accept: "audio/mpeg",
-      },
-      responseType: "arraybuffer",
-      timeout: 60000,
-    }
-  );
-
-  const audioBuffer = Buffer.from(response.data);
-  if (audioBuffer.length === 0) {
-    throw new Error("ElevenLabs returned empty audio");
+    });
   }
 
   // Upload to S3
@@ -243,7 +302,9 @@ export async function generateNarration(
     }
 
     try {
-      return await generateWithElevenLabs(text, options.elevenlabsVoiceId, userId, orderId);
+      return await generateWithElevenLabs(text, options.elevenlabsVoiceId, userId, orderId, {
+        personalVoice: true,
+      });
     } catch {
       // Keep this error safe: callers should not expose provider payloads, and
       // strict recovery must never silently fall back to a stock/Edge voice.
@@ -267,7 +328,9 @@ export async function generateNarration(
   // Priority 1: Use ElevenLabs with cloned voice
   if (options?.elevenlabsVoiceId && apiKey) {
     try {
-      return await generateWithElevenLabs(text, options.elevenlabsVoiceId, userId, orderId);
+      return await generateWithElevenLabs(text, options.elevenlabsVoiceId, userId, orderId, {
+        personalVoice: true,
+      });
     } catch (error) {
       console.warn(`[TTS] ElevenLabs cloned voice failed, trying default:`, error instanceof Error ? error.message : error);
     }

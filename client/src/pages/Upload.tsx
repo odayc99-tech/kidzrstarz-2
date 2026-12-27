@@ -299,11 +299,22 @@ export default function UploadPage() {
   const startRecording = async () => {
     try {
       setVoiceMode("personal");
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          // Keep the sample raw: browser voice processing (echo cancellation,
+          // noise suppression, auto gain) makes the cloned voice sound thin
+          // and robotic. The recording tips ask for a quiet room instead.
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+          channelCount: 1,
+        },
+      });
       const mediaRecorder = new MediaRecorder(stream, {
         mimeType: MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
           ? "audio/webm;codecs=opus"
           : "audio/webm",
+        audioBitsPerSecond: 128000,
       });
 
       chunksRef.current = [];
@@ -316,7 +327,9 @@ export default function UploadPage() {
       };
 
       mediaRecorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: "audio/webm" });
+        const blob = new Blob(chunksRef.current, {
+          type: mediaRecorder.mimeType || "audio/webm",
+        });
         setVoiceBlob(blob);
         setVoiceUrl(URL.createObjectURL(blob));
         stream.getTracks().forEach(track => track.stop());
@@ -367,7 +380,7 @@ export default function UploadPage() {
   useEffect(() => () => { if (voiceUrl) URL.revokeObjectURL(voiceUrl); }, [voiceUrl]);
 
   useEffect(() => {
-    if (isRecording && recordingDuration >= 30) stopRecording();
+    if (isRecording && recordingDuration >= 60) stopRecording();
   }, [isRecording, recordingDuration]);
 
   const formatDuration = (seconds: number) => {
@@ -819,7 +832,7 @@ export default function UploadPage() {
               <NarratorPicker selectedId={voiceMode === "stock" ? narratorId : undefined} disabled={isRecording || isUploading || Boolean(pendingVoiceOrder)} onChange={id => { setNarratorId(id); setVoiceMode("stock"); }} />
               <button type="button" disabled={isRecording || isUploading || Boolean(pendingVoiceOrder)} aria-pressed={voiceMode === "personal"} onClick={() => setVoiceMode("personal")} className={`mt-4 mb-5 flex w-full items-center gap-3 rounded-2xl border-2 p-4 text-left transition-colors disabled:opacity-60 ${voiceMode === "personal" ? "border-purple-500 bg-purple-50 ring-2 ring-purple-100" : "border-slate-200 bg-white hover:border-purple-300"}`}>
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-purple-100 text-purple-700"><Mic className="h-5 w-5" /></span>
-                <span className="flex-1"><span className="block font-bold text-slate-900">Use my own voice</span><span className="block mt-1 text-xs text-slate-600">Record 10–30 seconds. Your selected personal voice takes priority.</span></span>
+                <span className="flex-1"><span className="block font-bold text-slate-900">Use my own voice</span><span className="block mt-1 text-xs text-slate-600">Record 30–60 seconds. Your selected personal voice takes priority.</span></span>
                 {voiceMode === "personal" && <CheckCircle2 className="h-5 w-5 shrink-0 text-purple-600" />}
               </button>
               {voiceMode === "personal" && <>
@@ -857,7 +870,7 @@ export default function UploadPage() {
                           Tap to Record
                         </p>
                         <p className="text-sm text-slate-500">
-                          Read a few sentences in a cheerful tone
+                          Read in a lively, cheerful voice for 30–60 seconds
                         </p>
                       </>
                     )}
@@ -903,7 +916,14 @@ export default function UploadPage() {
                     - Speak naturally and cheerfully, as if reading to your
                     child
                   </li>
-                  <li>- A 10-30 second sample works best</li>
+                  <li>
+                    - Read at a natural, upbeat pace — the cloned voice copies
+                    the pace and energy of your recording
+                  </li>
+                  <li>
+                    - Aim for 30–60 seconds (10 seconds minimum); longer, clean
+                    samples make a much more natural voice
+                  </li>
                   <li>
                     - Try reading: "Once upon a time, in a magical land far
                     away, there lived a brave little adventurer who loved to

@@ -51,5 +51,5 @@ test("homepage theme selection is carried into upload but still resolved against
   assert.match(source, /new URLSearchParams\(window\.location\.search\)\.get\("theme"\)/);
   assert.match(source, /publicThemes\.some\(theme => theme\.id === storyTheme\)/);
   assert.match(source, /freshCatalog\?\.themes\.find/);
-  assert.match(source, /isRecording && recordingDuration >= 30/);
+  assert.match(source, /isRecording && recordingDuration >= 60/);
 });

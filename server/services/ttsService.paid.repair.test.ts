@@ -130,7 +130,7 @@ describe("ttsService paid private-S3 voice repair", () => {
     expect(mocks.storagePut).not.toHaveBeenCalled();
   });
 
-  it("does not fall back to a stock or Edge voice when the selected custom voice fails", async () => {
+  it("retries the same custom voice on the legacy model, then fails without a stock or Edge voice", async () => {
     mocks.axiosPost.mockRejectedValue(new Error("quota exhausted"));
 
     await expect(generateNarration("A gentle hello.", 7, 22, {
@@ -138,12 +138,28 @@ describe("ttsService paid private-S3 voice repair", () => {
       requireCustomVoice: true,
     })).rejects.toThrow("Custom voice narration failed");
 
-    expect(mocks.axiosPost).toHaveBeenCalledTimes(1);
+    expect(mocks.axiosPost).toHaveBeenCalledTimes(2);
     expect(mocks.axiosPost).toHaveBeenCalledWith(
       expect.stringContaining("/text-to-speech/saved-custom-voice"),
       expect.anything(),
       expect.anything()
     );
+    expect(mocks.axiosPost.mock.calls[0][1]).toEqual({
+      text: "[warm, playful storytelling] A gentle hello.",
+      model_id: "eleven_v4",
+      voice_settings: { stability: 0.46, similarity_boost: 0.75 },
+    });
+    expect(mocks.axiosPost.mock.calls[1][1]).toEqual({
+      text: "A gentle hello.",
+      model_id: "eleven_multilingual_v2",
+      voice_settings: {
+        stability: 0.5,
+        similarity_boost: 0.8,
+        style: 0.15,
+        speed: 1.06,
+        use_speaker_boost: true,
+      },
+    });
     expect(mocks.storagePut).not.toHaveBeenCalled();
   });
 
@@ -164,7 +180,11 @@ describe("ttsService paid private-S3 voice repair", () => {
 
     expect(mocks.axiosPost).toHaveBeenCalledWith(
       expect.stringContaining("/text-to-speech/saved-custom-voice"),
-      expect.objectContaining({ text: "A gentle hello." }),
+      {
+        text: "[warm, playful storytelling] A gentle hello.",
+        model_id: "eleven_v4",
+        voice_settings: { stability: 0.46, similarity_boost: 0.75 },
+      },
       expect.anything()
     );
   });
