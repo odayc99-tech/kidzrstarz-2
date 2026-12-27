@@ -5,6 +5,7 @@ import axios from "axios";
 import { getStorageNamespace } from "./storageNamespace";
 import { synthesizeStockNarrator, type StockNarratorRecipe } from "./stockNarrators";
 import { prepareVoiceSampleForCloning } from "./voiceSample";
+import { recordVoiceCloneFailure, clearVoiceCloneFailure } from "./voiceCloneFailure";
 
 // ─── ElevenLabs Configuration ───────────────────────────────────────────────
 const ELEVENLABS_API_KEY = () => process.env.ELEVENLABS_API_KEY || "";
@@ -54,6 +55,35 @@ const DEFAULT_EDGE_VOICE = "en-US-AnaNeural";
 // ─── ElevenLabs Voice Cloning ───────────────────────────────────────────────
 
 /**
+ * Turn an ElevenLabs /voices/add error into a short reason that can be shown
+ * to the customer. ElevenLabs errors look like
+ * {"detail":{"status":"voice_limit_exceeded","message":"..."}}.
+ */
+export function describeElevenLabsCloneError(error: unknown): string {
+  if (axios.isAxiosError(error)) {
+    const status = error.response?.status;
+    const data = error.response?.data as
+      | {
+          detail?: string | { status?: string; code?: string; message?: string };
+          message?: string;
+        }
+      | undefined;
+    const prefix = status ? `ElevenLabs HTTP ${status}` : "ElevenLabs";
+    const detail = data?.detail;
+    if (typeof detail === "string" && detail.trim()) {
+      return `${prefix}: ${detail}`.replace(/\s+/g, " ").trim().slice(0, 200);
+    }
+    if (detail && typeof detail === "object") {
+      const text = [detail.status || detail.code, detail.message].filter(Boolean).join(" - ");
+      if (text) return `${prefix}: ${text}`.replace(/\s+/g, " ").trim().slice(0, 200);
+    }
+    if (data?.message) return `${prefix}: ${data.message}`.slice(0, 200);
+    return `${prefix}: ${error.message}`.slice(0, 200);
+  }
+  return (error instanceof Error ? error.message : String(error)).slice(0, 200);
+}
+
+/**
  * Clone a voice using ElevenLabs Instant Voice Cloning.
  *
  * A voiceSampleKey is authoritative: bytes and MIME are read through the S3
@@ -68,6 +98,7 @@ export async function cloneVoiceWithElevenLabs(
   const apiKey = ELEVENLABS_API_KEY();
   if (!apiKey) {
     console.warn("[ElevenLabs] No API key configured, cannot clone voice");
+    recordVoiceCloneFailure("ElevenLabs API key is not configured");
     return null;
   }
 
@@ -128,12 +159,15 @@ export async function cloneVoiceWithElevenLabs(
     const voiceId = cloneResponse.data?.voice_id;
     if (!voiceId) {
       console.error("[ElevenLabs] Voice cloning response missing voice_id:", cloneResponse.data);
+      recordVoiceCloneFailure("ElevenLabs response did not include a voice_id");
       return null;
     }
 
     console.log(`[ElevenLabs] Voice cloned successfully! Voice ID: ${voiceId}`);
+    clearVoiceCloneFailure();
     return voiceId;
   } catch (error) {
+    recordVoiceCloneFailure(describeElevenLabsCloneError(error));
     if (axios.isAxiosError(error)) {
       console.error(
         `[ElevenLabs] Voice cloning failed:`,
