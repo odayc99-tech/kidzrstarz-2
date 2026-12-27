@@ -49,6 +49,8 @@ interface StoryPlayerProps {
   musicSelection?: MusicSelection | null;
   /** Safe order-response message for a sidecar or music authorization failure. */
   musicError?: string | null;
+  /** Shown when there are no scenes yet (depends on the order's payment state). */
+  emptyMessage?: string;
 }
 
 type MusicStatus = "idle" | "loading" | "ready" | "unavailable" | "none";
@@ -356,6 +358,7 @@ export function StoryPlayer({
   storyTheme,
   musicSelection,
   musicError,
+  emptyMessage,
 }: StoryPlayerProps) {
   const [currentScene, setCurrentScene] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -609,7 +612,7 @@ export function StoryPlayer({
             </p>
           ) : (
             <p className="text-sm text-slate-400 mt-2">
-              Your animated storybook will appear here after payment
+              {emptyMessage ?? "Your animated storybook will appear here after payment"}
             </p>
           )}
         </div>
