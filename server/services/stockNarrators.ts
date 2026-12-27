@@ -73,6 +73,40 @@ export function getLegacyStockNarratorRecipe(id: NarratorPresetId): StockNarrato
   };
 }
 
+/**
+ * December 2026: the "robot" (Beep/Darian) and "bedtime" (Luna/Talia) slots were
+ * re-voiced with two younger, cheerful female voices, because customers did not
+ * want a robot voice or a sleepy bedtime voice. Both are ElevenLabs Voice
+ * Library voices saved to My Voices (library voices use no custom voice slots).
+ * - robot   -> Poppy -> Fena "Girly, Young and Sassy Hero" (young, cute, giggly)
+ * - bedtime -> Daisy -> Callie "Playful, Inviting and Friendly" (young, sweet)
+ * The original specifications above stay frozen for saved orders and receipts;
+ * only new selections resolve to these definitions.
+ */
+const cheerfulSpecifications: Record<"robot" | "bedtime", { voiceId: string; stability: number; style: number; speed: number }> = {
+  robot: { voiceId: "BlgEcC0TfWpBak7FmvHW", stability: 0.42, style: 0.45, speed: 1.08 },
+  bedtime: { voiceId: "7YaUDeaStRuoYg3FKsmU", stability: 0.42, style: 0.45, speed: 1.06 },
+};
+
+/** Fresh cheerful v1 recipe (no legacy effect): native ElevenLabs MP3 only. */
+function getCheerfulStockNarratorRecipe(id: "robot" | "bedtime"): StockNarratorRecipeV1 {
+  const spec = cheerfulSpecifications[id];
+  return {
+    version: 1,
+    provider: "elevenlabs",
+    voiceId: spec.voiceId,
+    modelId: "eleven_multilingual_v2",
+    voiceSettings: {
+      stability: spec.stability,
+      similarity_boost: 0.8,
+      style: spec.style,
+      speed: spec.speed,
+      use_speaker_boost: true,
+    },
+    effect: { version: "none-v1" },
+  };
+}
+
 /** Read-only native defaults observed for the chosen audition; never query at runtime. */
 const BUBBLES_V2_SETTINGS = Object.freeze({ stability: 0.46, similarity_boost: 0.75 });
 
@@ -90,7 +124,7 @@ export function getStockNarratorDefinition(id: NarratorPresetId): StockNarratorD
         delivery: "playfully-v1",
         effect: { version: "none-v1" },
       }
-    : getLegacyStockNarratorRecipe(id);
+    : getCheerfulStockNarratorRecipe(id);
   return {
     ...choice,
     recipe,

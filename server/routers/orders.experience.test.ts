@@ -129,15 +129,15 @@ describe("new narrator input and safe public display", () => {
   });
   it("returns only stock narrator selection display, never private recipe data", async () => {
     m.experience.mockResolvedValue({ ...snapshot, narrator: {
-      kind: "stock", id: "robot", name: "Beep", label: "Friendly Robot",
+      kind: "stock", id: "robot", name: "Poppy", label: "Cheerful Storyteller",
       recipe: { voiceId: "PRIVATE FROZEN PROVIDER VOICE", modelId: "PRIVATE MODEL", voiceSettings: { stability: 0.75 }, effect: { version: "robot-chorus-v1" } },
     } });
     const result = await caller().getOrder({ orderId: 4 });
-    expect(result.narratorSelection).toEqual({ id: "robot", name: "Beep", label: "Friendly Robot" });
-    expect(result.narratorLabel).toBe("Friendly Robot");
+    expect(result.narratorSelection).toEqual({ id: "robot", name: "Poppy", label: "Cheerful Storyteller" });
+    expect(result.narratorLabel).toBe("Cheerful Storyteller");
     expect(JSON.stringify(result)).not.toMatch(/PRIVATE FROZEN PROVIDER VOICE|PRIVATE MODEL|voiceSettings|robot-chorus-v1|PRIVATE WINTER SETTING/);
     const shared = await caller(null).getSharedStorybook({ shareToken: "SHARE" });
-    expect(shared.narratorSelection).toEqual({ id: "robot", name: "Beep", label: "Friendly Robot" });
+    expect(shared.narratorSelection).toEqual({ id: "robot", name: "Poppy", label: "Cheerful Storyteller" });
     expect(JSON.stringify(shared)).not.toContain("PRIVATE FROZEN PROVIDER VOICE");
   });
   it("reports personal recording priority over a stock snapshot without exposing a recipe", async () => {

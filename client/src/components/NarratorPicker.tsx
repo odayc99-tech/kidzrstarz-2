@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bot, Check, Headphones, MoonStar, Pause, Play, Sparkles } from "lucide-react";
+import { Check, Headphones, Heart, Pause, Play, Sparkles, Sun } from "lucide-react";
 import { NARRATOR_CHOICES, type NarratorPresetId } from "@shared/narratorPresets";
 
 export interface NarratorPickerProps {
@@ -8,11 +8,12 @@ export interface NarratorPickerProps {
   disabled?: boolean;
 }
 
-const icons = { playful: Sparkles, robot: Bot, bedtime: MoonStar };
+// "robot" and "bedtime" are the slots now voiced by Poppy and Daisy.
+const icons = { playful: Sparkles, robot: Sun, bedtime: Heart };
 const palettes = {
   playful: "from-pink-100 to-orange-50 text-pink-700",
-  robot: "from-cyan-100 to-blue-50 text-cyan-700",
-  bedtime: "from-purple-100 to-indigo-50 text-purple-700",
+  robot: "from-amber-100 to-yellow-50 text-amber-600",
+  bedtime: "from-rose-100 to-pink-50 text-rose-600",
 };
 
 export function NarratorPicker({ selectedId, onChange, disabled }: NarratorPickerProps) {

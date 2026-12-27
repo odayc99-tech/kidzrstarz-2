@@ -49,7 +49,8 @@ function harness() {
 }
 test("three public storyteller cards render accessible choice and sample buttons with no autoplay", () => {
   const markup = renderToStaticMarkup(React.createElement(loadPicker(), { selectedId: "playful", onChange() {} }));
-  for (const name of ["Bubbles", "Beep", "Luna"]) assert.match(markup, new RegExp(name));
+  for (const name of ["Bubbles", "Poppy", "Daisy"]) assert.match(markup, new RegExp(name));
+  assert.doesNotMatch(markup, /Beep|Luna|Friendly Robot|Cozy Narrator/);
   assert.equal((markup.match(/Hear this voice/g) ?? []).length, 3);
   assert.match(markup, /aria-label="Story narrator"/);
   assert.doesNotMatch(markup, /autoplay/i);
@@ -70,7 +71,7 @@ test("sample switching pauses the same player and the active sample can be pause
   assert.equal(h.audio.src, "/audio/narrators/bubbles-animated-v4.mp3");
   samples = find(h.render(), element => element.type === "button" && element.props["aria-label"]);
   samples[1].props.onClick(); await Promise.resolve(); await Promise.resolve();
-  assert.equal(h.audio.src, "/audio/narrators/robot-v1.mp3");
+  assert.equal(h.audio.src, "/audio/narrators/poppy-cheerful-v1.mp3");
   assert.equal(h.audio.plays, 2);
   assert.ok(h.audio.pauses >= 2);
   samples = find(h.render(), element => element.type === "button" && element.props["aria-label"]);
