@@ -18,11 +18,8 @@ import {
   X,
   ArrowLeft,
   Loader2,
-  CheckCircle2,
   AlertCircle,
   Mic,
-  MicOff,
-  Trash2,
   Sparkles,
   Rocket,
   Crown,
@@ -46,7 +43,7 @@ import { NARRATOR_CHOICES, type NarratorPresetId } from "@shared/narratorPresets
 const STEPS: Step[] = [
   { id: "upload", label: "Upload Photo", description: "Choose a clear photo" },
   { id: "details", label: "Details", description: "Name, theme & description" },
-  { id: "voice", label: "Storyteller", description: "Fun voices or your own" },
+  { id: "voice", label: "Storyteller", description: "Pick a narrator" },
   { id: "processing", label: "Processing", description: "AI is working" },
 ];
 
@@ -140,19 +137,8 @@ export default function UploadPage() {
   const [musicId, setMusicId] = useState<MusicSelection>("none");
   const [isUploading, setIsUploading] = useState(false);
   const [narratorId, setNarratorId] = useState<NarratorPresetId>("playful");
-  const [voiceMode, setVoiceMode] = useState<"stock" | "personal">("stock");
-  const [pendingVoiceOrder, setPendingVoiceOrder] = useState<{ orderId: number; guestToken?: string } | null>(null);
   const [compressionInfo, setCompressionInfo] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
-
-  // Voice recording state
-  const [isRecording, setIsRecording] = useState(false);
-  const [voiceBlob, setVoiceBlob] = useState<Blob | null>(null);
-  const [voiceUrl, setVoiceUrl] = useState<string | null>(null);
-  const [recordingDuration, setRecordingDuration] = useState(0);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const catalogInitializedRef = useRef(false);
@@ -166,7 +152,7 @@ export default function UploadPage() {
   const selectedTheme = publicThemes.find(theme => theme.id === storyTheme);
 
   const createOrderMutation = trpc.orders.createOrder.useMutation({
-    onSuccess: async data => {
+    onSuccess: data => {
       toast.success("Order created! Generating your preview...");
       // Save guest token if returned (guest user)
       if (data.guestToken) {
@@ -176,20 +162,6 @@ export default function UploadPage() {
           // Storage denial must not turn a successful creation into a new order.
           // The returned token remains available in state and the checkout URL.
           toast.warning("Browser storage is unavailable. Keep your checkout link to access this order.");
-        }
-      }
-      // A selected personal recording must finish uploading before navigation.
-      if (voiceMode === "personal" && voiceBlob) {
-        setPendingVoiceOrder({ orderId: data.orderId, guestToken: data.guestToken || undefined });
-        try {
-          await uploadVoiceSample(data.orderId, data.guestToken || undefined);
-          setPendingVoiceOrder(null);
-        } catch {
-          setPendingVoiceOrder({ orderId: data.orderId, guestToken: data.guestToken || undefined });
-          setIsUploading(false);
-          setCurrentStep(2);
-          toast.error("Your preview is saved, but your recording could not upload. Retry the voice upload here—no new order is needed.");
-          return;
         }
       }
       // Pass guestToken in URL as fallback in case localStorage write is delayed
@@ -202,15 +174,6 @@ export default function UploadPage() {
       toast.error(error.message || "Failed to create order");
       setIsUploading(false);
       setCurrentStep(2);
-    },
-  });
-
-  const uploadVoiceMutation = trpc.orders.uploadVoiceSample.useMutation({
-    onSuccess: () => {
-      console.log("Voice sample uploaded successfully");
-    },
-    onError: error => {
-      console.warn("Voice upload failed:", error.message);
     },
   });
 
@@ -237,23 +200,6 @@ export default function UploadPage() {
       return;
     setMusicId(defaultMusicForTheme(selectedTheme, music));
   }, [music, musicId, selectedTheme]);
-
-  const uploadVoiceSample = async (orderId: number, guestToken?: string) => {
-    if (!voiceBlob) throw new Error("Please record your voice first");
-    const base64 = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        if (typeof reader.result !== "string" || !reader.result.includes(",")) {
-          reject(new Error("The recording could not be read"));
-          return;
-        }
-        resolve(reader.result.split(",")[1]);
-      };
-      reader.onerror = () => reject(new Error("The recording could not be read"));
-      reader.readAsDataURL(voiceBlob);
-    });
-    await uploadVoiceMutation.mutateAsync({ orderId, audioBase64: base64, mimeType: voiceBlob.type || "audio/webm", guestToken });
-  };
 
   const handleFileSelect = useCallback(async (file: File) => {
     if (!file.type.startsWith("image/")) {
@@ -295,102 +241,6 @@ export default function UploadPage() {
     setDragActive(false);
   }, []);
 
-  // Voice recording functions
-  const startRecording = async () => {
-    try {
-      setVoiceMode("personal");
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          // Keep the sample raw: browser voice processing (echo cancellation,
-          // noise suppression, auto gain) makes the cloned voice sound thin
-          // and robotic. The recording tips ask for a quiet room instead.
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-          channelCount: 1,
-        },
-      });
-      const mediaRecorder = new MediaRecorder(stream, {
-        mimeType: MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-          ? "audio/webm;codecs=opus"
-          : "audio/webm",
-        audioBitsPerSecond: 128000,
-      });
-
-      chunksRef.current = [];
-      mediaRecorderRef.current = mediaRecorder;
-
-      mediaRecorder.ondataavailable = e => {
-        if (e.data.size > 0) {
-          chunksRef.current.push(e.data);
-        }
-      };
-
-      mediaRecorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, {
-          // Drop codec parameters (";codecs=opus"): the upload stores a plain
-          // audio/webm type that ElevenLabs accepts for voice cloning.
-          type: (mediaRecorder.mimeType || "audio/webm").split(";")[0],
-        });
-        setVoiceBlob(blob);
-        setVoiceUrl(URL.createObjectURL(blob));
-        stream.getTracks().forEach(track => track.stop());
-      };
-
-      mediaRecorder.start();
-      setIsRecording(true);
-      setRecordingDuration(0);
-
-      timerRef.current = setInterval(() => {
-        setRecordingDuration(d => d + 1);
-      }, 1000);
-    } catch (err) {
-      toast.error(
-        "Could not access microphone. Please check your permissions."
-      );
-      console.error("Microphone error:", err);
-    }
-  };
-
-  const stopRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.stop();
-      setIsRecording(false);
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
-    }
-  };
-
-  const clearVoice = () => {
-    setVoiceBlob(null);
-    if (voiceUrl) {
-      URL.revokeObjectURL(voiceUrl);
-      setVoiceUrl(null);
-    }
-    setRecordingDuration(0);
-  };
-
-  useEffect(() => () => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    const recorder = mediaRecorderRef.current;
-    if (recorder?.state === "recording") recorder.stop();
-    recorder?.stream.getTracks().forEach(track => track.stop());
-  }, []);
-
-  useEffect(() => () => { if (voiceUrl) URL.revokeObjectURL(voiceUrl); }, [voiceUrl]);
-
-  useEffect(() => {
-    if (isRecording && recordingDuration >= 60) stopRecording();
-  }, [isRecording, recordingDuration]);
-
-  const formatDuration = (seconds: number) => {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m}:${s.toString().padStart(2, "0")}`;
-  };
-
   const chooseTheme = (theme: PublicTheme) => {
     setStoryTheme(theme.id);
     setMusicId(defaultMusicForTheme(theme, music));
@@ -401,23 +251,6 @@ export default function UploadPage() {
       toast.error("Please provide a photo and your child's name");
       return;
     }
-    if (voiceMode === "personal" && (!voiceBlob || recordingDuration < 10)) {
-      toast.error("Please record at least 10 seconds of your own voice, or choose a storyteller.");
-      return;
-    }
-    if (pendingVoiceOrder) {
-      setIsUploading(true);
-      try {
-        await uploadVoiceSample(pendingVoiceOrder.orderId, pendingVoiceOrder.guestToken);
-        const token = pendingVoiceOrder.guestToken;
-        setLocation(`/checkout?orderId=${pendingVoiceOrder.orderId}${token ? `&guestToken=${token}` : ""}`);
-      } catch {
-        toast.error("The recording still could not upload. Your existing preview is saved; please retry.");
-        setIsUploading(false);
-      }
-      return;
-    }
-
     // Do not send a stale selection if an administrator hid it while this form was open.
     const refreshed = await publicCatalogQuery.refetch();
     const freshCatalog = refreshed.data as
@@ -468,7 +301,7 @@ export default function UploadPage() {
         childDescription: childDescription.trim() || undefined,
         storyTheme,
         musicId,
-        narratorId: voiceMode === "personal" ? "personal" : narratorId,
+        narratorId,
         mimeType: "image/jpeg",
       });
     } catch (error) {
@@ -495,9 +328,6 @@ export default function UploadPage() {
     setIsUploading(false);
     setCompressionInfo(null);
     setNarratorId("playful");
-    setVoiceMode("stock");
-    setPendingVoiceOrder(null);
-    clearVoice();
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -797,7 +627,7 @@ export default function UploadPage() {
           </Card>
         )}
 
-        {/* Step 3: Voice Sample (Optional) */}
+        {/* Step 3: Storyteller */}
         {currentStep === 2 && (
           <Card>
             <CardHeader>
@@ -826,122 +656,23 @@ export default function UploadPage() {
                 </div>
               )}
               <p className="text-slate-600 mb-6">
-                A playful friend, a friendly robot, a cozy storyteller—or the
-                familiar voice your child loves most. Choose how your adventure sounds.
+                A playful friend, a friendly robot, a cozy storyteller. Listen
+                to each one, then choose how your adventure sounds.
               </p>
 
-              {pendingVoiceOrder && <div role="alert" className="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">Your preview is already saved. Retry your personal recording upload below; this will not create another order. Your saved order keeps its original theme and voice choice.</div>}
-              <NarratorPicker selectedId={voiceMode === "stock" ? narratorId : undefined} disabled={isRecording || isUploading || Boolean(pendingVoiceOrder)} onChange={id => { setNarratorId(id); setVoiceMode("stock"); }} />
-              <button type="button" disabled={isRecording || isUploading || Boolean(pendingVoiceOrder)} aria-pressed={voiceMode === "personal"} onClick={() => setVoiceMode("personal")} className={`mt-4 mb-5 flex w-full items-center gap-3 rounded-2xl border-2 p-4 text-left transition-colors disabled:opacity-60 ${voiceMode === "personal" ? "border-purple-500 bg-purple-50 ring-2 ring-purple-100" : "border-slate-200 bg-white hover:border-purple-300"}`}>
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-purple-100 text-purple-700"><Mic className="h-5 w-5" /></span>
-                <span className="flex-1"><span className="block font-bold text-slate-900">Use my own voice</span><span className="block mt-1 text-xs text-slate-600">Record 30–60 seconds. Your selected personal voice takes priority.</span></span>
-                {voiceMode === "personal" && <CheckCircle2 className="h-5 w-5 shrink-0 text-purple-600" />}
-              </button>
-              {voiceMode === "personal" && <>
-              {/* Recording UI */}
-              <div className="bg-gradient-to-br from-purple-50 to-blue-50 rounded-xl p-6 mb-6">
-                {!voiceBlob ? (
-                  <div className="text-center">
-                    {isRecording ? (
-                      <>
-                        <div className="relative inline-flex items-center justify-center mb-4">
-                          <div className="absolute w-20 h-20 bg-red-200 rounded-full animate-ping opacity-50" />
-                          <button
-                            onClick={stopRecording}
-                            className="relative w-16 h-16 bg-red-500 hover:bg-red-600 text-white rounded-full flex items-center justify-center shadow-lg transition-colors"
-                          >
-                            <MicOff className="w-7 h-7" />
-                          </button>
-                        </div>
-                        <p className="text-lg font-semibold text-red-600 mb-1">
-                          Recording... {formatDuration(recordingDuration)}
-                        </p>
-                        <p className="text-sm text-slate-500">
-                          Click to stop recording
-                        </p>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          onClick={startRecording}
-                          className="w-16 h-16 bg-purple-600 hover:bg-purple-700 text-white rounded-full flex items-center justify-center shadow-lg mx-auto mb-4 transition-colors"
-                        >
-                          <Mic className="w-7 h-7" />
-                        </button>
-                        <p className="text-lg font-semibold text-slate-700 mb-1">
-                          Tap to Record
-                        </p>
-                        <p className="text-sm text-slate-500">
-                          Read in a lively, cheerful voice for 30–60 seconds
-                        </p>
-                      </>
-                    )}
-                  </div>
-                ) : (
-                  <div className="text-center">
-                    <CheckCircle2 className="w-12 h-12 text-green-500 mx-auto mb-3" />
-                    <p className="text-lg font-semibold text-slate-700 mb-2">
-                      Voice Sample Recorded
-                    </p>
-                    <p className="text-sm text-slate-500 mb-4">
-                      Duration: {formatDuration(recordingDuration)}
-                    </p>
+              <NarratorPicker
+                selectedId={narratorId}
+                disabled={isUploading}
+                onChange={setNarratorId}
+              />
 
-                    {voiceUrl && (
-                      <audio
-                        controls
-                        src={voiceUrl}
-                        className="mx-auto mb-4"
-                        style={{ maxWidth: "100%" }}
-                      />
-                    )}
-
-                    <div className="flex gap-3 justify-center">
-                      <Button variant="outline" size="sm" onClick={clearVoice}>
-                        <Trash2 className="w-4 h-4 mr-1" />
-                        Re-record
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="p-4 bg-amber-50 rounded-lg mb-6">
-                <h4 className="font-semibold text-amber-800 mb-2">
-                  Recording Tips:
-                </h4>
-                <ul className="text-sm text-amber-700 space-y-1">
-                  <li>
-                    - Find a quiet environment with minimal background noise
-                  </li>
-                  <li>
-                    - Speak naturally and cheerfully, as if reading to your
-                    child
-                  </li>
-                  <li>
-                    - Read at a natural, upbeat pace — the cloned voice copies
-                    the pace and energy of your recording
-                  </li>
-                  <li>
-                    - Aim for 30–60 seconds (10 seconds minimum); longer, clean
-                    samples make a much more natural voice
-                  </li>
-                  <li>
-                    - Try reading: "Once upon a time, in a magical land far
-                    away, there lived a brave little adventurer who loved to
-                    explore."
-                  </li>
-                </ul>
-              </div>
-              </>}
-
-              <p className="mb-5 rounded-xl bg-slate-50 p-3 text-sm text-slate-700"><span className="font-semibold">Your storyteller:</span> {voiceMode === "personal" ? "Your own voice" : NARRATOR_CHOICES.find(choice => choice.id === narratorId)?.name} · {selectedTheme?.title}</p>
+              <p className="mt-5 mb-5 rounded-xl bg-slate-50 p-3 text-sm text-slate-700"><span className="font-semibold">Your storyteller:</span> {NARRATOR_CHOICES.find(choice => choice.id === narratorId)?.name} · {selectedTheme?.title}</p>
 
               <div className="flex gap-3">
                 <Button
                   variant="outline"
                   onClick={() => setCurrentStep(1)}
-                  disabled={Boolean(pendingVoiceOrder) || isRecording || isUploading}
+                  disabled={isUploading}
                   className="flex-1"
                 >
                   Back
@@ -950,13 +681,9 @@ export default function UploadPage() {
                   onClick={handleSubmit}
                   disabled={
                     isUploading ||
-                    isRecording ||
-                    (voiceMode === "personal" && (!voiceBlob || recordingDuration < 10)) ||
-                    (!pendingVoiceOrder && (
-                      !selectedTheme ||
-                      publicCatalogQuery.isLoading ||
-                      Boolean(publicCatalogQuery.error)
-                    ))
+                    !selectedTheme ||
+                    publicCatalogQuery.isLoading ||
+                    Boolean(publicCatalogQuery.error)
                   }
                   className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
                 >
@@ -965,10 +692,6 @@ export default function UploadPage() {
                       <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                       Creating...
                     </>
-                  ) : pendingVoiceOrder ? (
-                    "Retry Voice Upload"
-                  ) : voiceMode === "personal" ? (
-                    "Create with My Voice"
                   ) : (
                     `Create with ${NARRATOR_CHOICES.find(choice => choice.id === narratorId)?.name ?? "Storyteller"}`
                   )}

@@ -297,7 +297,7 @@ export default function AdminNarratorsPage() {
           <p className="text-sm text-slate-600 mt-2 max-w-3xl">
             A tentative shortlist to listen to—not confirmed child preferences
             or confirmed account/model eligibility. Auditioning does not change
-            the default narrator, customer stories, or Use My Voice.
+            the default narrator or customer stories.
           </p>
         </div>
 

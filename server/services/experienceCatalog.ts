@@ -775,7 +775,15 @@ export async function resolveNewOrderExperience(
   const parsedThemeId = themeIdSchema.safeParse(themeId);
   if (!parsedThemeId.success) throw new ExperienceCatalogValidationError("Theme ID is invalid");
   const parsedNarratorId = narratorSelectionIdSchema.optional().safeParse(narratorId);
-  if (!parsedNarratorId.success) throw new ExperienceCatalogValidationError("Narrator must be an approved preset or your personal recording");
+  if (!parsedNarratorId.success) throw new ExperienceCatalogValidationError("Narrator must be an approved preset");
+  if (parsedNarratorId.data === "personal") {
+    // "Use my own voice" is retired: each clone permanently consumed an
+    // ElevenLabs voice slot and the account ran out. Existing orders keep
+    // their saved snapshots; new orders must pick a stock storyteller.
+    throw new ExperienceCatalogValidationError(
+      "Your own voice is no longer available. Please choose one of our storytellers."
+    );
+  }
 
   const loaded = await getCatalog();
   const theme = loaded.catalog.themes.find(
@@ -810,12 +818,10 @@ export async function resolveNewOrderExperience(
     theme: cloneTheme(theme),
     music,
     ...(parsedNarratorId.data === undefined ? {} : {
-      narrator: parsedNarratorId.data === "personal"
-        ? { kind: "personal" as const, id: "personal" as const, label: "Your Personal Recording" }
-        : (() => {
-            const definition = getStockNarratorDefinition(parsedNarratorId.data);
-            return { kind: "stock" as const, id: definition.id, name: definition.name, label: definition.label, recipe: definition.recipe };
-          })(),
+      narrator: (() => {
+        const definition = getStockNarratorDefinition(parsedNarratorId.data);
+        return { kind: "stock" as const, id: definition.id, name: definition.name, label: definition.label, recipe: definition.recipe };
+      })(),
     }),
     createdAtIso: new Date().toISOString(),
   };

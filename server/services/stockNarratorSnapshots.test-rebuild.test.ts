@@ -107,13 +107,19 @@ describe("stock narrator snapshot version compatibility without writes or provid
     first.narrator.label = "Caller mutation";
     expect(await getOrderExperience(order)).toEqual(snapshot);
   });
-  it("preserves omitted narrator legacy snapshots and personal selections without adopting Bubbles", async () => {
+  it("preserves omitted narrator legacy snapshots and retires new personal selections without adopting Bubbles", async () => {
     const legacy = fixture();
     expect(orderExperienceSnapshotSchema.parse(legacy)).not.toHaveProperty("narrator");
     expect(await getOrderExperience(storeReadOnlySnapshot(legacy))).not.toHaveProperty("narrator");
     expect(await resolveNewOrderExperience("adventure")).not.toHaveProperty("narrator");
-    const personal = await resolveNewOrderExperience("adventure", "none", "personal");
-    expect(personal.narrator).toEqual({ kind: "personal", id: "personal", label: "Your Personal Recording" });
+    await expect(resolveNewOrderExperience("adventure", "none", "personal")).rejects.toThrow(
+      "Your own voice is no longer available. Please choose one of our storytellers."
+    );
+    // Orders saved before the option was retired keep their personal snapshot.
+    const personal = {
+      ...fixture("playful"),
+      narrator: { kind: "personal" as const, id: "personal" as const, label: "Your Personal Recording" },
+    };
     expect(orderExperienceSnapshotSchema.parse(personal).narrator).not.toHaveProperty("recipe");
   });
   it("rejects malformed present v2 controls as corruption, not as a legacy missing-narrator fallback", async () => {

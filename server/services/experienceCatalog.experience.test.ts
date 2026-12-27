@@ -415,12 +415,18 @@ describe("new narrator snapshots and project-controlled artwork", () => {
     expect(storedJson(`${key}.experience.json`).narrator).toEqual(expected);
     await expect(saveOrderExperience(key, selected)).rejects.toBeInstanceOf(ExperienceCatalogConflictError);
   });
-  it("stores a personal selection without a stock recipe and rejects union mixing", async () => {
-    const personal = await resolveNewOrderExperience("adventure", "none", "personal");
-    expect(personal.narrator).toEqual({ kind: "personal", id: "personal", label: "Your Personal Recording" });
+  it("refuses new personal-voice selections while legacy personal snapshots still parse without a recipe", async () => {
+    await expect(resolveNewOrderExperience("adventure", "none", "personal")).rejects.toThrow(
+      "Your own voice is no longer available. Please choose one of our storytellers."
+    );
     const stock = await resolveNewOrderExperience("adventure", "none", "playful");
     if (stock.narrator?.kind !== "stock") throw new Error("Expected stock narrator");
-    expect(orderExperienceSnapshotSchema.safeParse({ ...personal, narrator: { ...personal.narrator, recipe: stock.narrator.recipe } }).success).toBe(false);
+    const legacyPersonal = {
+      ...stock,
+      narrator: { kind: "personal" as const, id: "personal" as const, label: "Your Personal Recording" },
+    };
+    expect(orderExperienceSnapshotSchema.safeParse(legacyPersonal).success).toBe(true);
+    expect(orderExperienceSnapshotSchema.safeParse({ ...legacyPersonal, narrator: { ...legacyPersonal.narrator, recipe: stock.narrator.recipe } }).success).toBe(false);
     expect(orderExperienceSnapshotSchema.safeParse({ ...stock, narrator: { ...stock.narrator, id: "unknown" } }).success).toBe(false);
   });
   it("rejects malformed present narrator settings instead of treating them as a legacy order", async () => {

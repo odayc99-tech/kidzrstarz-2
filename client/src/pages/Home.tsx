@@ -203,8 +203,9 @@ export default function Home() {
               <p className="text-lg md:text-xl text-purple-100 mb-8 max-w-xl mx-auto lg:mx-0 leading-relaxed">
                 Turn your child's photo and name into a{" "}
                 <span className="text-yellow-300 font-semibold">personalized animated storybook</span>{" "}
-                with narration and music. Choose one of our storytellers or bring it to life with{" "}
-                <span className="text-pink-300 font-semibold">Your Voice</span>.
+                with narration and music. Pick the{" "}
+                <span className="text-pink-300 font-semibold">storyteller</span>{" "}
+                who brings their adventure to life.
               </p>
 
               <div className="flex flex-col sm:flex-row lg:flex-col 2xl:flex-row gap-4 items-center sm:items-start justify-center lg:justify-start">
@@ -240,7 +241,7 @@ export default function Home() {
                 </div>
                 <div className="flex items-center gap-1.5 text-purple-200 text-sm">
                   <Star className="w-4 h-4 text-yellow-400" />
-                  Your voice or our storytellers
+                  Three storyteller voices
                 </div>
               </div>
             </div>

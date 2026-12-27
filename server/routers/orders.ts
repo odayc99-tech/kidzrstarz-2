@@ -212,6 +212,8 @@ export const ordersRouter = router({
         childDescription: z.string().max(500).optional(),
         storyTheme: z.string().max(100).default("adventure"),
         musicId: z.string().max(64).optional(),
+        // "personal" is still parsed so a stale page gets the resolver's clear
+        // "Your own voice is no longer available" error instead of a generic one.
         narratorId: z.enum([...NARRATOR_PRESET_IDS, "personal"]).optional(),
         mimeType: z.string().default("image/jpeg"),
       })
