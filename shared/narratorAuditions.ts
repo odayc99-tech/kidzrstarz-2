@@ -21,17 +21,17 @@ export const NARRATOR_AUDITION_PRESETS = [
   },
   {
     id: "warm",
-    name: "Darian",
-    label: "Warm storyteller",
-    description: "Warm and grounded; a candidate for reassuring magical stories.",
-    voiceId: "gOupLcAkjEnguROwi4oS",
+    name: "Elowen",
+    label: "Upbeat storyteller",
+    description: "Bright, young and lively; now narrating as Poppy.",
+    voiceId: "dvbL7qkNGZY1IqPGZAjM",
   },
   {
     id: "bedtime",
-    name: "Talia",
-    label: "Gentle bedtime storyteller",
-    description: "Warm and soft; a candidate for quiet bedtime stories.",
-    voiceId: "OZ0L6eISlOejga3XjDFt",
+    name: "Maisie",
+    label: "Friendly storyteller",
+    description: "Warm, young and friendly; now narrating as Daisy.",
+    voiceId: "QtY3JBOUKEB5xzrRfOKc",
   },
 ] as const;
 

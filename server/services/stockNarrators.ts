@@ -73,6 +73,39 @@ export function getLegacyStockNarratorRecipe(id: NarratorPresetId): StockNarrato
   };
 }
 
+/**
+ * December 2026: the "robot" (Beep/Darian) and "bedtime" (Luna/Talia) slots were
+ * re-voiced with two younger, cheerful ElevenLabs Infinity voices, because
+ * customers did not want a robot voice or a sleepy bedtime voice.
+ * - robot   -> Poppy -> Elowen "Upbeat Modern Narrator" (young, bright, lively)
+ * - bedtime -> Daisy -> Maisie "Friendly Casual Neighbor" (young, warm, bright)
+ * The original specifications above stay frozen for saved orders and receipts;
+ * only new selections resolve to these definitions.
+ */
+const cheerfulSpecifications: Record<"robot" | "bedtime", { voiceId: string; stability: number; style: number; speed: number }> = {
+  robot: { voiceId: "dvbL7qkNGZY1IqPGZAjM", stability: 0.42, style: 0.45, speed: 1.04 },
+  bedtime: { voiceId: "QtY3JBOUKEB5xzrRfOKc", stability: 0.45, style: 0.4, speed: 1.03 },
+};
+
+/** Fresh cheerful v1 recipe (no legacy effect): native ElevenLabs MP3 only. */
+function getCheerfulStockNarratorRecipe(id: "robot" | "bedtime"): StockNarratorRecipeV1 {
+  const spec = cheerfulSpecifications[id];
+  return {
+    version: 1,
+    provider: "elevenlabs",
+    voiceId: spec.voiceId,
+    modelId: "eleven_multilingual_v2",
+    voiceSettings: {
+      stability: spec.stability,
+      similarity_boost: 0.8,
+      style: spec.style,
+      speed: spec.speed,
+      use_speaker_boost: true,
+    },
+    effect: { version: "none-v1" },
+  };
+}
+
 /** Read-only native defaults observed for the chosen audition; never query at runtime. */
 const BUBBLES_V2_SETTINGS = Object.freeze({ stability: 0.46, similarity_boost: 0.75 });
 
@@ -90,7 +123,7 @@ export function getStockNarratorDefinition(id: NarratorPresetId): StockNarratorD
         delivery: "playfully-v1",
         effect: { version: "none-v1" },
       }
-    : getLegacyStockNarratorRecipe(id);
+    : getCheerfulStockNarratorRecipe(id);
   return {
     ...choice,
     recipe,

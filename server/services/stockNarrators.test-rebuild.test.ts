@@ -28,6 +28,22 @@ const bubblesV2: StockNarratorRecipe = {
   delivery: "playfully-v1",
   effect: { version: "none-v1" },
 };
+const poppyV1: StockNarratorRecipe = {
+  version: 1,
+  provider: "elevenlabs",
+  voiceId: "dvbL7qkNGZY1IqPGZAjM",
+  modelId: "eleven_multilingual_v2",
+  voiceSettings: { stability: 0.42, similarity_boost: 0.8, style: 0.45, speed: 1.04, use_speaker_boost: true },
+  effect: { version: "none-v1" },
+};
+const daisyV1: StockNarratorRecipe = {
+  version: 1,
+  provider: "elevenlabs",
+  voiceId: "QtY3JBOUKEB5xzrRfOKc",
+  modelId: "eleven_multilingual_v2",
+  voiceSettings: { stability: 0.45, similarity_boost: 0.8, style: 0.4, speed: 1.03, use_speaker_boost: true },
+  effect: { version: "none-v1" },
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -44,11 +60,15 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("approved stock narrator runtime and public sample contract", () => {
-  it("uses v2 only for new Bubbles selections, retaining Beep and Luna's exact original definitions", () => {
+  it("uses v2 for new Bubbles selections and the new cheerful v1 voices for the other two slots", () => {
     expect(getStockNarratorDefinition("playful").recipe).toEqual(bubblesV2);
+    expect(getStockNarratorDefinition("robot").recipe).toEqual(poppyV1);
+    expect(getStockNarratorDefinition("bedtime").recipe).toEqual(daisyV1);
     for (const id of ["robot", "bedtime"] as const) {
-      expect(getStockNarratorDefinition(id).recipe).toEqual(getLegacyStockNarratorRecipe(id));
       expect(getStockNarratorDefinition(id).recipe.version).toBe(1);
+      expect(getStockNarratorDefinition(id).recipe.effect.version).toBe("none-v1");
+      // Beep and Luna's original recipes stay frozen for saved orders only.
+      expect(getStockNarratorDefinition(id).recipe).not.toEqual(getLegacyStockNarratorRecipe(id));
     }
   });
   it("sends the exact native playful prefix, v4 model and only the two frozen supported controls", async () => {
@@ -105,23 +125,45 @@ describe("approved stock narrator runtime and public sample contract", () => {
     expect(m.put.mock.calls[0][1]).toEqual(Buffer.from(id === "robot" ? "effect-mp3" : "native-mp3"));
     expect(m.edge).not.toHaveBeenCalled();
   });
+  it.each([
+    ["robot", "dvbL7qkNGZY1IqPGZAjM", 0.42, 0.45, 1.04],
+    ["bedtime", "QtY3JBOUKEB5xzrRfOKc", 0.45, 0.4, 1.03],
+  ] as const)("sends new cheerful %s's native voice/model/settings with no effect", async (id, voiceId, stability, style, speed) => {
+    const recipe = getStockNarratorDefinition(id).recipe;
+    await generateNarration("A cheerful sample adventure.", 7, 22, { stockRecipe: recipe });
+    expect(m.post).toHaveBeenCalledOnce();
+    expect(m.post).toHaveBeenCalledWith(
+      `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`,
+      {
+        text: "A cheerful sample adventure.", model_id: "eleven_multilingual_v2",
+        voice_settings: { stability, similarity_boost: 0.8, style, speed, use_speaker_boost: true },
+      },
+      {
+        headers: { "xi-api-key": "offline-placeholder", "Content-Type": "application/json", Accept: "audio/mpeg" },
+        responseType: "arraybuffer", timeout: 60_000,
+      }
+    );
+    expect(m.execFile).not.toHaveBeenCalled();
+    expect(m.put.mock.calls[0][1]).toEqual(Buffer.from("native-mp3"));
+    expect(m.edge).not.toHaveBeenCalled();
+  });
   it("keeps public discovery free of private provider recipes", () => {
     expect(NARRATOR_CHOICES.map(choice => [choice.id, choice.name, choice.label, choice.samplePath])).toEqual([
       ["playful", "Bubbles", "Playful Storyteller", "/audio/narrators/bubbles-animated-v4.mp3"],
-      ["robot", "Beep", "Friendly Robot", "/audio/narrators/robot-v1.mp3"],
-      ["bedtime", "Luna", "Cozy Narrator", "/audio/narrators/bedtime-v1.mp3"],
+      ["robot", "Poppy", "Cheerful Storyteller", "/audio/narrators/poppy-cheerful-v1.mp3"],
+      ["bedtime", "Daisy", "Sweet Storyteller", "/audio/narrators/daisy-sweet-v1.mp3"],
     ]);
     for (const choice of NARRATOR_CHOICES) {
       expect(Object.keys(choice).sort()).toEqual(["description", "id", "label", "name", "samplePath"]);
     }
     expect(JSON.stringify(NARRATOR_CHOICES)).not.toMatch(/recipe|voiceId|modelId|voiceSettings|elevenlabs|playfully-v1/i);
   });
-  it("uses the unchanged frozen Beep effect for samples and runtime and uploads effected MP3 bytes", async () => {
-    const definition = getStockNarratorDefinition("robot");
-    expect(definition.recipe.effect.version).toBe("robot-chorus-v1");
+  it("uses the unchanged frozen Beep effect only for saved legacy recipes and uploads effected MP3 bytes", async () => {
+    const recipe = getLegacyStockNarratorRecipe("robot");
+    expect(recipe.effect.version).toBe("robot-chorus-v1");
     expect(ROBOT_CHORUS_V1_FILTER).toBe("chorus=0.85:0.9:18:0.10:0.35:0.4");
-    const sample = await synthesizeStockNarrator("Beep's sample.", definition.recipe);
-    await generateNarration("Beep's scene.", 7, 22, { stockRecipe: definition.recipe });
+    const sample = await synthesizeStockNarrator("Beep's sample.", recipe);
+    await generateNarration("Beep's scene.", 7, 22, { stockRecipe: recipe });
     expect(m.execFile).toHaveBeenCalledTimes(2);
     for (const call of m.execFile.mock.calls) {
       expect(call[0]).toBe("ffmpeg");
@@ -195,9 +237,9 @@ describe("approved stock narrator runtime and public sample contract", () => {
     expect(m.edge).not.toHaveBeenCalled();
     expect(m.put).not.toHaveBeenCalled();
   });
-  it("does not silently omit Beep's effect when local processing fails", async () => {
+  it("does not silently omit a saved legacy Beep effect when local processing fails", async () => {
     m.execFile.mockImplementation((_program, _args, _options, callback) => callback(new Error("ffmpeg failed")));
-    await expect(generateNarration("Scene.", 7, 22, { stockRecipe: getStockNarratorDefinition("robot").recipe })).rejects.toThrow("Selected stock narrator");
+    await expect(generateNarration("Scene.", 7, 22, { stockRecipe: getLegacyStockNarratorRecipe("robot") })).rejects.toThrow("Selected stock narrator");
     expect(m.post).toHaveBeenCalledOnce();
     expect(m.put).not.toHaveBeenCalled();
     expect(m.edge).not.toHaveBeenCalled();

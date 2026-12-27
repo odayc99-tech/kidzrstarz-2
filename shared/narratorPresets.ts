@@ -20,18 +20,22 @@ export const NARRATOR_CHOICES: readonly NarratorChoice[] = [
     description: "A sweet, bubbly storyteller with playful, animated delivery.",
     samplePath: "/audio/narrators/bubbles-animated-v4.mp3",
   },
+  // "robot" and "bedtime" are stable internal slot ids: Beep and Luna used to
+  // fill them. In December 2026 both slots were re-voiced with two younger,
+  // cheerful female storytellers (Poppy and Daisy). Saved orders keep their
+  // frozen recipes and names, so the ids themselves must not change.
   {
     id: "robot",
-    name: "Beep",
-    label: "Friendly Robot",
-    description: "A clear, friendly voice with a gentle robot shimmer.",
-    samplePath: "/audio/narrators/robot-v1.mp3",
+    name: "Poppy",
+    label: "Cheerful Storyteller",
+    description: "A bright, giggly young voice with a sunny, upbeat delivery.",
+    samplePath: "/audio/narrators/poppy-cheerful-v1.mp3",
   },
   {
     id: "bedtime",
-    name: "Luna",
-    label: "Cozy Narrator",
-    description: "A warm, gentle storyteller for cozy magical moments.",
-    samplePath: "/audio/narrators/bedtime-v1.mp3",
+    name: "Daisy",
+    label: "Sweet Storyteller",
+    description: "A warm, friendly young voice, like a big sister reading aloud.",
+    samplePath: "/audio/narrators/daisy-sweet-v1.mp3",
   },
 ] as const;

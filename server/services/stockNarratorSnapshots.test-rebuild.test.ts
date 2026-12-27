@@ -68,7 +68,7 @@ afterEach(() => {
 });
 
 describe("stock narrator snapshot version compatibility without writes or provider calls", () => {
-  it.each(["playful", "robot", "bedtime"] as const)("resolves a fresh %s selection with only Bubbles adopting v2", async id => {
+  it.each(["playful", "robot", "bedtime"] as const)("resolves a fresh %s selection with Bubbles on v2 and the cheerful slots on v1", async id => {
     const selected = await resolveNewOrderExperience("adventure", "none", id);
     expect(selected.narrator?.kind).toBe("stock");
     if (selected.narrator?.kind !== "stock") throw new Error("Expected stock selection");
@@ -78,6 +78,17 @@ describe("stock narrator snapshot version compatibility without writes or provid
     selected.narrator.recipe.voiceSettings.stability = 0.01;
     const another = await resolveNewOrderExperience("adventure", "none", id);
     expect(another.narrator?.kind === "stock" && another.narrator.recipe).toEqual(getStockNarratorDefinition(id).recipe);
+  });
+  it("reads saved Beep and Luna snapshots with their original v1 recipes exactly as saved", async () => {
+    for (const [id, name, label] of [["robot", "Beep", "Friendly Robot"], ["bedtime", "Luna", "Cozy Narrator"]] as const) {
+      const snapshot = fixture(id);
+      if (snapshot.narrator?.kind !== "stock") throw new Error("Expected stock selection");
+      snapshot.narrator.name = name;
+      snapshot.narrator.label = label;
+      snapshot.narrator.recipe = getLegacyStockNarratorRecipe(id);
+      const order = storeReadOnlySnapshot(snapshot);
+      expect(await getOrderExperience(order)).toEqual(snapshot);
+    }
   });
   it("reads saved v1 Bubbles exactly without consulting today's v2 defaults", async () => {
     const snapshot = fixture("playful");

@@ -656,8 +656,8 @@ export default function UploadPage() {
                 </div>
               )}
               <p className="text-slate-600 mb-6">
-                A playful friend, a friendly robot, a cozy storyteller. Listen
-                to each one, then choose how your adventure sounds.
+                A playful pal, a cheerful giggler, a sweet big-sister voice.
+                Listen to each one, then choose how your adventure sounds.
               </p>
 
               <NarratorPicker
