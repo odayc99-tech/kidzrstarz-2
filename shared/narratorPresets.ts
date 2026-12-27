@@ -28,7 +28,7 @@ export const NARRATOR_CHOICES: readonly NarratorChoice[] = [
     id: "robot",
     name: "Poppy",
     label: "Cheerful Storyteller",
-    description: "A bright, giggly young voice with a sunny, upbeat delivery.",
+    description: "A giggly, girly young voice full of bright, cheeky sparkle.",
     samplePath: "/audio/narrators/poppy-cheerful-v1.mp3",
   },
   {

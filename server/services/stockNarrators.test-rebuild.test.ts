@@ -31,17 +31,17 @@ const bubblesV2: StockNarratorRecipe = {
 const poppyV1: StockNarratorRecipe = {
   version: 1,
   provider: "elevenlabs",
-  voiceId: "dvbL7qkNGZY1IqPGZAjM",
+  voiceId: "BlgEcC0TfWpBak7FmvHW",
   modelId: "eleven_multilingual_v2",
-  voiceSettings: { stability: 0.42, similarity_boost: 0.8, style: 0.45, speed: 1.04, use_speaker_boost: true },
+  voiceSettings: { stability: 0.42, similarity_boost: 0.8, style: 0.45, speed: 1.08, use_speaker_boost: true },
   effect: { version: "none-v1" },
 };
 const daisyV1: StockNarratorRecipe = {
   version: 1,
   provider: "elevenlabs",
-  voiceId: "QtY3JBOUKEB5xzrRfOKc",
+  voiceId: "7YaUDeaStRuoYg3FKsmU",
   modelId: "eleven_multilingual_v2",
-  voiceSettings: { stability: 0.45, similarity_boost: 0.8, style: 0.4, speed: 1.03, use_speaker_boost: true },
+  voiceSettings: { stability: 0.42, similarity_boost: 0.8, style: 0.45, speed: 1.06, use_speaker_boost: true },
   effect: { version: "none-v1" },
 };
 
@@ -126,8 +126,8 @@ describe("approved stock narrator runtime and public sample contract", () => {
     expect(m.edge).not.toHaveBeenCalled();
   });
   it.each([
-    ["robot", "dvbL7qkNGZY1IqPGZAjM", 0.42, 0.45, 1.04],
-    ["bedtime", "QtY3JBOUKEB5xzrRfOKc", 0.45, 0.4, 1.03],
+    ["robot", "BlgEcC0TfWpBak7FmvHW", 0.42, 0.45, 1.08],
+    ["bedtime", "7YaUDeaStRuoYg3FKsmU", 0.42, 0.45, 1.06],
   ] as const)("sends new cheerful %s's native voice/model/settings with no effect", async (id, voiceId, stability, style, speed) => {
     const recipe = getStockNarratorDefinition(id).recipe;
     await generateNarration("A cheerful sample adventure.", 7, 22, { stockRecipe: recipe });

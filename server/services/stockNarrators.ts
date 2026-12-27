@@ -75,16 +75,17 @@ export function getLegacyStockNarratorRecipe(id: NarratorPresetId): StockNarrato
 
 /**
  * December 2026: the "robot" (Beep/Darian) and "bedtime" (Luna/Talia) slots were
- * re-voiced with two younger, cheerful ElevenLabs Infinity voices, because
- * customers did not want a robot voice or a sleepy bedtime voice.
- * - robot   -> Poppy -> Elowen "Upbeat Modern Narrator" (young, bright, lively)
- * - bedtime -> Daisy -> Maisie "Friendly Casual Neighbor" (young, warm, bright)
+ * re-voiced with two younger, cheerful female voices, because customers did not
+ * want a robot voice or a sleepy bedtime voice. Both are ElevenLabs Voice
+ * Library voices saved to My Voices (library voices use no custom voice slots).
+ * - robot   -> Poppy -> Fena "Girly, Young and Sassy Hero" (young, cute, giggly)
+ * - bedtime -> Daisy -> Callie "Playful, Inviting and Friendly" (young, sweet)
  * The original specifications above stay frozen for saved orders and receipts;
  * only new selections resolve to these definitions.
  */
 const cheerfulSpecifications: Record<"robot" | "bedtime", { voiceId: string; stability: number; style: number; speed: number }> = {
-  robot: { voiceId: "dvbL7qkNGZY1IqPGZAjM", stability: 0.42, style: 0.45, speed: 1.04 },
-  bedtime: { voiceId: "QtY3JBOUKEB5xzrRfOKc", stability: 0.45, style: 0.4, speed: 1.03 },
+  robot: { voiceId: "BlgEcC0TfWpBak7FmvHW", stability: 0.42, style: 0.45, speed: 1.08 },
+  bedtime: { voiceId: "7YaUDeaStRuoYg3FKsmU", stability: 0.42, style: 0.45, speed: 1.06 },
 };
 
 /** Fresh cheerful v1 recipe (no legacy effect): native ElevenLabs MP3 only. */
