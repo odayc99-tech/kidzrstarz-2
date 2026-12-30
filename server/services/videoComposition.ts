@@ -129,7 +129,13 @@ async function materializeTrustedMusic(
   await fs.copyFile(source, destination);
 }
 
-/** Get the duration of an audio file in seconds using ffprobe. */
+/**
+ * Get the duration of an audio file in seconds using ffprobe.
+ *
+ * The scene length is derived from this number, so a guessed value would cut
+ * the narrator off mid-sentence in the finished video. Probe the container
+ * first, then measure by decoding, and fail loudly if neither yields a length.
+ */
 async function getAudioDuration(filePath: string): Promise<number> {
   try {
     const { stdout } = await execAsync(
@@ -137,10 +143,29 @@ async function getAudioDuration(filePath: string): Promise<number> {
       { timeout: 15000 }
     );
     const duration = parseFloat(stdout.trim());
-    return Number.isFinite(duration) && duration > 0 ? duration : 5;
+    if (Number.isFinite(duration) && duration > 0) return duration;
   } catch {
-    return 5; // Default 5 seconds if probe fails
+    // Fall through to a decode-based measurement below.
   }
+
+  let stderr = "";
+  try {
+    ({ stderr } = await execAsync(
+      `ffmpeg -hide_banner -nostdin -i "${filePath}" -f null -`,
+      { timeout: 120000, maxBuffer: 4 * 1024 * 1024 }
+    ));
+  } catch (decodeError) {
+    const detail = decodeError as { stderr?: string };
+    stderr = typeof detail.stderr === "string" ? detail.stderr : "";
+  }
+  const timePattern = /time=(\d+):(\d+):(\d+(?:\.\d+)?)/g;
+  let match: RegExpExecArray | null;
+  let seconds = 0;
+  while ((match = timePattern.exec(stderr)) !== null) {
+    seconds = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+  }
+  if (Number.isFinite(seconds) && seconds > 0) return seconds;
+  throw new Error("Could not determine the narration duration");
 }
 
 async function getVideoDuration(filePath: string): Promise<number> {

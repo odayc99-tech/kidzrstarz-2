@@ -168,7 +168,25 @@ export interface StockNarratorRecipeV2 {
   effect: { version: "none-v1" };
 }
 
-export type StockNarratorRecipe = StockNarratorRecipeV1 | StockNarratorRecipeV2;
+/**
+ * Expressive Eleven v4 storytellers (Poppy = Fena, Daisy = Callie). v4 accepts
+ * only stability and similarity_boost; tone and inflection are directed with
+ * the versioned, allowlisted native delivery cue.
+ */
+export interface StockNarratorRecipeV3 {
+  version: 3;
+  provider: "elevenlabs";
+  voiceId: "BlgEcC0TfWpBak7FmvHW" | "7YaUDeaStRuoYg3FKsmU";
+  modelId: "eleven_v4";
+  voiceSettings: {
+    stability: number;
+    similarity_boost: number;
+  };
+  delivery: "cheerful-v1" | "sweet-v1";
+  effect: { version: "none-v1" };
+}
+
+export type StockNarratorRecipe = StockNarratorRecipeV1 | StockNarratorRecipeV2 | StockNarratorRecipeV3;
 
 export type NarratorSelection =
   | { kind: "personal"; id: "personal"; label: string }

@@ -28,20 +28,22 @@ const bubblesV2: StockNarratorRecipe = {
   delivery: "playfully-v1",
   effect: { version: "none-v1" },
 };
-const poppyV1: StockNarratorRecipe = {
-  version: 1,
+const poppyV3: StockNarratorRecipe = {
+  version: 3,
   provider: "elevenlabs",
   voiceId: "BlgEcC0TfWpBak7FmvHW",
-  modelId: "eleven_multilingual_v2",
-  voiceSettings: { stability: 0.42, similarity_boost: 0.8, style: 0.45, speed: 1.08, use_speaker_boost: true },
+  modelId: "eleven_v4",
+  voiceSettings: { stability: 0.4, similarity_boost: 0.75 },
+  delivery: "cheerful-v1",
   effect: { version: "none-v1" },
 };
-const daisyV1: StockNarratorRecipe = {
-  version: 1,
+const daisyV3: StockNarratorRecipe = {
+  version: 3,
   provider: "elevenlabs",
   voiceId: "7YaUDeaStRuoYg3FKsmU",
-  modelId: "eleven_multilingual_v2",
-  voiceSettings: { stability: 0.42, similarity_boost: 0.8, style: 0.45, speed: 1.06, use_speaker_boost: true },
+  modelId: "eleven_v4",
+  voiceSettings: { stability: 0.42, similarity_boost: 0.75 },
+  delivery: "sweet-v1",
   effect: { version: "none-v1" },
 };
 
@@ -60,12 +62,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("approved stock narrator runtime and public sample contract", () => {
-  it("uses v2 for new Bubbles selections and the new cheerful v1 voices for the other two slots", () => {
+  it("uses v2 for new Bubbles selections and expressive v3 voices for the other two slots", () => {
     expect(getStockNarratorDefinition("playful").recipe).toEqual(bubblesV2);
-    expect(getStockNarratorDefinition("robot").recipe).toEqual(poppyV1);
-    expect(getStockNarratorDefinition("bedtime").recipe).toEqual(daisyV1);
+    expect(getStockNarratorDefinition("robot").recipe).toEqual(poppyV3);
+    expect(getStockNarratorDefinition("bedtime").recipe).toEqual(daisyV3);
     for (const id of ["robot", "bedtime"] as const) {
-      expect(getStockNarratorDefinition(id).recipe.version).toBe(1);
+      expect(getStockNarratorDefinition(id).recipe.version).toBe(3);
       expect(getStockNarratorDefinition(id).recipe.effect.version).toBe("none-v1");
       // Beep and Luna's original recipes stay frozen for saved orders only.
       expect(getStockNarratorDefinition(id).recipe).not.toEqual(getLegacyStockNarratorRecipe(id));
@@ -126,17 +128,18 @@ describe("approved stock narrator runtime and public sample contract", () => {
     expect(m.edge).not.toHaveBeenCalled();
   });
   it.each([
-    ["robot", "BlgEcC0TfWpBak7FmvHW", 0.42, 0.45, 1.08],
-    ["bedtime", "7YaUDeaStRuoYg3FKsmU", 0.42, 0.45, 1.06],
-  ] as const)("sends new cheerful %s's native voice/model/settings with no effect", async (id, voiceId, stability, style, speed) => {
+    ["robot", "BlgEcC0TfWpBak7FmvHW", "cheerful-v1", "[excited, playful storytelling] ", 0.4, 0.75],
+    ["bedtime", "7YaUDeaStRuoYg3FKsmU", "sweet-v1", "[warm, sweet storytelling] ", 0.42, 0.75],
+  ] as const)("sends new cheerful %s's v4 voice with its frozen delivery cue and only the two v4 controls", async (id, voiceId, delivery, cue, stability, similarity) => {
     const recipe = getStockNarratorDefinition(id).recipe;
+    expect(recipe).toMatchObject({ version: 3, modelId: "eleven_v4", delivery });
     await generateNarration("A cheerful sample adventure.", 7, 22, { stockRecipe: recipe });
     expect(m.post).toHaveBeenCalledOnce();
     expect(m.post).toHaveBeenCalledWith(
       `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`,
       {
-        text: "A cheerful sample adventure.", model_id: "eleven_multilingual_v2",
-        voice_settings: { stability, similarity_boost: 0.8, style, speed, use_speaker_boost: true },
+        text: `${cue}A cheerful sample adventure.`, model_id: "eleven_v4",
+        voice_settings: { stability, similarity_boost: similarity },
       },
       {
         headers: { "xi-api-key": "offline-placeholder", "Content-Type": "application/json", Accept: "audio/mpeg" },
@@ -301,6 +304,8 @@ describe("strict saved recipe versions and native cue safety", () => {
       expect(stockNarratorRecipeSchema.parse(recipe)).toEqual(recipe);
     }
     expect(stockNarratorRecipeSchema.parse(bubblesV2)).toEqual(bubblesV2);
+    expect(stockNarratorRecipeSchema.parse(poppyV3)).toEqual(poppyV3);
+    expect(stockNarratorRecipeSchema.parse(daisyV3)).toEqual(daisyV3);
   });
   it.each([
     ["v1/v4 model hybrid", { ...v1, modelId: "eleven_v4" }],
@@ -311,6 +316,19 @@ describe("strict saved recipe versions and native cue safety", () => {
     ["v2 speed", { ...bubblesV2, voiceSettings: { ...bubblesV2.voiceSettings, speed: 1.02 } }],
     ["v2 speaker boost", { ...bubblesV2, voiceSettings: { ...bubblesV2.voiceSettings, use_speaker_boost: true } }],
     ["v1 delivery", { ...v1, delivery: "playfully-v1" }],
+    ["v2 cheerful delivery", { ...bubblesV2, delivery: "cheerful-v1" }],
+    ["v3 with legacy model", { ...poppyV3, modelId: "eleven_multilingual_v2" }],
+    ["v3 with five legacy controls", { ...poppyV3, voiceSettings: v1.voiceSettings }],
+    ["v3 style", { ...poppyV3, voiceSettings: { ...poppyV3.voiceSettings, style: 0.45 } }],
+    ["v3 speed", { ...poppyV3, voiceSettings: { ...poppyV3.voiceSettings, speed: 1.08 } }],
+    ["v3 speaker boost", { ...poppyV3, voiceSettings: { ...poppyV3.voiceSettings, use_speaker_boost: true } }],
+    ["v3 voice with another voice's cue", { ...poppyV3, delivery: "sweet-v1" }],
+    ["v3 cue with another voice", { ...poppyV3, voiceId: "7YaUDeaStRuoYg3FKsmU" }],
+    ["v3 with Bubbles' voice", { ...poppyV3, voiceId: "g7LVvkPWALzPxOQbF6OE" }],
+    ["v3 with Bubbles' delivery", { ...poppyV3, delivery: "playfully-v1" }],
+    ["v3 with a bracket cue", { ...poppyV3, delivery: "[excited] " }],
+    ["v3 with a legacy effect", { ...poppyV3, effect: { version: "robot-chorus-v1" } }],
+    ["v3 extra property", { ...poppyV3, prefix: "[shouting] " }],
     ["arbitrary prefix", { ...bubblesV2, prefix: "[shouting] " }],
     ["v1 extra property", { ...v1, arbitrary: true }],
     ["v1 extra nested property", { ...v1, voiceSettings: { ...v1.voiceSettings, arbitrary: true } }],
@@ -341,6 +359,13 @@ describe("strict saved recipe versions and native cue safety", () => {
   });
   it.each(["[shouting] Scene.", "[playfully] Scene.", "Scene [whispers].", "Unclosed [tag", "Closing tag]", "", "   "])("rejects caller-supplied native tags or empty v2 text %j", async text => {
     await expect(synthesizeStockNarrator(text, bubblesV2)).rejects.toThrow("invalid");
+    expect(m.post).not.toHaveBeenCalled();
+    expect(m.put).not.toHaveBeenCalled();
+  });
+  it.each(["[shouting] Scene.", "[excited, playful storytelling] Scene.", "Scene [whispers].", "Unclosed [tag", "Closing tag]", "", "   "])("rejects caller-supplied native tags or empty v3 text %j", async text => {
+    for (const recipe of [poppyV3, daisyV3]) {
+      await expect(synthesizeStockNarrator(text, recipe)).rejects.toThrow("invalid");
+    }
     expect(m.post).not.toHaveBeenCalled();
     expect(m.put).not.toHaveBeenCalled();
   });

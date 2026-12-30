@@ -68,12 +68,12 @@ afterEach(() => {
 });
 
 describe("stock narrator snapshot version compatibility without writes or provider calls", () => {
-  it.each(["playful", "robot", "bedtime"] as const)("resolves a fresh %s selection with Bubbles on v2 and the cheerful slots on v1", async id => {
+  it.each(["playful", "robot", "bedtime"] as const)("resolves a fresh %s selection with Bubbles on v2 and the cheerful slots on v3", async id => {
     const selected = await resolveNewOrderExperience("adventure", "none", id);
     expect(selected.narrator?.kind).toBe("stock");
     if (selected.narrator?.kind !== "stock") throw new Error("Expected stock selection");
     expect(selected.narrator.recipe).toEqual(getStockNarratorDefinition(id).recipe);
-    expect(selected.narrator.recipe.version).toBe(id === "playful" ? 2 : 1);
+    expect(selected.narrator.recipe.version).toBe(id === "playful" ? 2 : 3);
     expect(orderExperienceSnapshotSchema.parse(selected)).toEqual(selected);
     selected.narrator.recipe.voiceSettings.stability = 0.01;
     const another = await resolveNewOrderExperience("adventure", "none", id);
@@ -113,6 +113,19 @@ describe("stock narrator snapshot version compatibility without writes or provid
     const order = storeReadOnlySnapshot(snapshot);
     const first = await getOrderExperience(order);
     expect(first).toEqual(snapshot);
+    if (first?.narrator?.kind !== "stock") throw new Error("Expected stock selection");
+    first.narrator.recipe.voiceSettings.similarity_boost = 0.01;
+    first.narrator.label = "Caller mutation";
+    expect(await getOrderExperience(order)).toEqual(snapshot);
+  });
+  it.each(["robot", "bedtime"] as const)("reads a saved v3 %s recipe with its own cue exactly as saved", async id => {
+    const snapshot = fixture(id);
+    if (snapshot.narrator?.kind !== "stock") throw new Error("Expected stock selection");
+    snapshot.narrator.recipe.voiceSettings.stability = 0.38;
+    const order = storeReadOnlySnapshot(snapshot);
+    const first = await getOrderExperience(order);
+    expect(first).toEqual(snapshot);
+    expect(first?.narrator?.kind === "stock" && first.narrator.recipe.version).toBe(3);
     if (first?.narrator?.kind !== "stock") throw new Error("Expected stock selection");
     first.narrator.recipe.voiceSettings.similarity_boost = 0.01;
     first.narrator.label = "Caller mutation";
