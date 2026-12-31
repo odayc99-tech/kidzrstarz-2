@@ -150,14 +150,17 @@ describe("approved stock narrator runtime and public sample contract", () => {
     expect(m.put.mock.calls[0][1]).toEqual(Buffer.from("native-mp3"));
     expect(m.edge).not.toHaveBeenCalled();
   });
-  it("keeps public discovery free of private provider recipes", () => {
+  it("keeps public discovery free of private provider recipes", async () => {
     expect(NARRATOR_CHOICES.map(choice => [choice.id, choice.name, choice.label, choice.samplePath])).toEqual([
       ["playful", "Bubbles", "Playful Storyteller", "/audio/narrators/bubbles-animated-v4.mp3"],
-      ["robot", "Poppy", "Cheerful Storyteller", "/audio/narrators/poppy-cheerful-v1.mp3"],
-      ["bedtime", "Daisy", "Sweet Storyteller", "/audio/narrators/daisy-sweet-v1.mp3"],
+      ["robot", "Poppy", "Cheerful Storyteller", "/audio/narrators/poppy-cheerful-v2.mp3"],
+      ["bedtime", "Daisy", "Sweet Storyteller", "/audio/narrators/daisy-sweet-v2.mp3"],
     ]);
     for (const choice of NARRATOR_CHOICES) {
       expect(Object.keys(choice).sort()).toEqual(["description", "id", "label", "name", "samplePath"]);
+      const clip = await readFile(new URL(`../../client/public${choice.samplePath}`, import.meta.url));
+      expect(clip.length).toBeGreaterThan(1_000);
+      expect(clip.subarray(0, 3).toString("ascii")).toBe("ID3");
     }
     expect(JSON.stringify(NARRATOR_CHOICES)).not.toMatch(/recipe|voiceId|modelId|voiceSettings|elevenlabs|playfully-v1/i);
   });

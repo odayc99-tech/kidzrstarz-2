@@ -29,13 +29,13 @@ export const NARRATOR_CHOICES: readonly NarratorChoice[] = [
     name: "Poppy",
     label: "Cheerful Storyteller",
     description: "A giggly, girly young voice full of bright, cheeky sparkle.",
-    samplePath: "/audio/narrators/poppy-cheerful-v1.mp3",
+    samplePath: "/audio/narrators/poppy-cheerful-v2.mp3",
   },
   {
     id: "bedtime",
     name: "Daisy",
     label: "Sweet Storyteller",
     description: "A warm, friendly young voice, like a big sister reading aloud.",
-    samplePath: "/audio/narrators/daisy-sweet-v1.mp3",
+    samplePath: "/audio/narrators/daisy-sweet-v2.mp3",
   },
 ] as const;
