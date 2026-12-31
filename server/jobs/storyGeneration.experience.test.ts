@@ -28,6 +28,17 @@ describe("frozen story theme integration", () => {
     await processStoryGeneration(4);
     expect(m.llm).not.toHaveBeenCalled(); expect(m.set).not.toHaveBeenCalled();
   });
+  it("asks for read-aloud storytelling with dialogue, exclamations and sound words", async () => {
+    await generateStory({ childName: "Mia", theme: "adventure" });
+    const [system, user] = m.llm.mock.calls[0][0].messages;
+    expect(user.content).toContain("READ-ALOUD VOICE");
+    expect(user.content).toContain("spoken dialogue");
+    expect(user.content).toContain("exclamation marks");
+    expect(user.content).toContain("sound words");
+    expect(user.content).toContain("no brackets");
+    expect(user.content).toContain('Never write the words "The End"');
+    expect(system.content).toContain("expressive storyteller");
+  });
   it("keeps classic prompts identical when a matching definition is supplied", async () => {
     await generateStory({ childName: "Test", theme: "fairytale" });
     const legacy = m.llm.mock.calls[0][0];

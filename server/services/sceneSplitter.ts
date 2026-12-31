@@ -7,6 +7,37 @@ export interface StoryScene {
 }
 
 /**
+ * Keep narration text speakable. Eleven v4 reads bracketed text as native
+ * audio tags, so stage directions and stray brackets are removed rather than
+ * risking a rejected or oddly voiced narration; markdown asterisks and emoji
+ * would be read aloud or skipped awkwardly. The story itself is untouched.
+ */
+const EMOJI_CODEPOINT_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [0x1f000, 0x1faff], // pictographs, faces, symbols, transport
+  [0x2300, 0x23ff], // misc technical (watch, hourglass...)
+  [0x2600, 0x27bf], // misc symbols and dingbats
+  [0x2b00, 0x2bff], // stars and arrows
+];
+
+function isEmojiCodePoint(codePoint: number): boolean {
+  return codePoint === 0xfe0f || codePoint === 0x200d
+    || EMOJI_CODEPOINT_RANGES.some(([low, high]) => codePoint >= low && codePoint <= high);
+}
+
+export function sanitizeNarrationText(text: string): string {
+  const withoutTags = text
+    .replace(/\[[^\]]*\]/g, " ")
+    .replace(/[\[\]]/g, " ")
+    .replace(/\*+/g, "");
+  const cleaned = Array.from(withoutTags)
+    .filter(character => !isEmojiCodePoint(character.codePointAt(0) ?? 0))
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned || text.trim();
+}
+
+/**
  * Use LLM to split a story into 5 illustrated scenes.
  * Each scene gets narration text and an illustration prompt.
  * 
@@ -51,6 +82,15 @@ Do NOT include character physical description (hair, eyes, skin, clothing) in th
 For each scene, provide:
 1. The narration text (1-3 sentences, read aloud to the child)
 2. A detailed illustration prompt for generating a premium 3D cinematic animated image
+
+Narration text rules (it is read aloud by an expressive storyteller):
+- Keep the story's original words, dialogue and punctuation wherever possible. Keep exclamation marks, question marks, capitals, dashes and sound words exactly as written — never flatten lively text into calm narration.
+- 1-3 sentences, about 15-40 words. Keep the five scenes balanced in length.
+- Every scene must contain at least one full sentence of story narration — no scene may be a fragment or a title.
+- Each scene's narration must end with a complete sentence (never stop mid-sentence, mid-quote, or on a colon or dash).
+- The last scene's narration must end with the story's complete closing sentence.
+- If the story includes a separate "The End" line, drop it — never give it its own scene.
+- Plain text only: no emoji, no markdown, no brackets or stage directions.
 ${characterGuidance}`,
       },
       {
@@ -76,7 +116,7 @@ Return JSON array with exactly 5 scenes.`,
                 type: "object",
                 properties: {
                   sceneIndex: { type: "integer", description: "Scene index starting from 0" },
-                  sceneText: { type: "string", description: "Narration text for this scene" },
+                  sceneText: { type: "string", description: "Lively read-aloud narration text for this scene, keeping the story's dialogue, punctuation and sound words" },
                   illustrationPrompt: { type: "string", description: "Image generation prompt for this scene" },
                 },
                 required: ["sceneIndex", "sceneText", "illustrationPrompt"],
@@ -103,6 +143,11 @@ Return JSON array with exactly 5 scenes.`,
     throw new Error("LLM returned invalid scenes array");
   }
 
+  const speakableScenes: StoryScene[] = scenes.map(scene => ({
+    ...scene,
+    sceneText: typeof scene.sceneText === "string" ? sanitizeNarrationText(scene.sceneText) : scene.sceneText,
+  }));
+
   console.log(`[SceneSplitter] Successfully split story into ${scenes.length} scenes`);
-  return scenes;
+  return speakableScenes;
 }

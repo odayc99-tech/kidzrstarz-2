@@ -71,7 +71,7 @@ test("sample switching pauses the same player and the active sample can be pause
   assert.equal(h.audio.src, "/audio/narrators/bubbles-animated-v4.mp3");
   samples = find(h.render(), element => element.type === "button" && element.props["aria-label"]);
   samples[1].props.onClick(); await Promise.resolve(); await Promise.resolve();
-  assert.equal(h.audio.src, "/audio/narrators/poppy-cheerful-v1.mp3");
+  assert.equal(h.audio.src, "/audio/narrators/poppy-cheerful-v2.mp3");
   assert.equal(h.audio.plays, 2);
   assert.ok(h.audio.pauses >= 2);
   samples = find(h.render(), element => element.type === "button" && element.props["aria-label"]);

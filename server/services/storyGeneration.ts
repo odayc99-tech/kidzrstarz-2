@@ -86,13 +86,20 @@ STORY STRUCTURE (very important):
 - Middle: A small adventure, challenge, or discovery that fits the theme
 - Ending: The story MUST have a clear, satisfying conclusion. Write a warm, final closing sentence that wraps up the adventure — something like "And from that day on..." or "As the stars twinkled above..." or "${childName} smiled, knowing that...". The last sentence should feel like a gentle goodnight or a happy "The End" moment. Do NOT let the story trail off or end abruptly mid-thought.
 
-Start the story directly without any preamble or introduction. Do not include "The End" as text — the final sentence itself should feel conclusive and complete.`;
+READ-ALOUD VOICE (very important):
+- This story will be read aloud by a lively, expressive storyteller, so give the narrator something to perform.
+- Include at least one line of spoken dialogue with a playful speech tag, for example: "Look up there!" gasped ${childName}. or "Follow me!" giggled the little star.
+- Use exclamation marks, questions and playful sound words (WHOOSH! Splash! Tada!) where they fit the moment.
+- Mix short, punchy sentences with longer, flowing ones so the narrator's voice can rise and fall.
+- Write plain story text only: no emoji, no markdown, no asterisks, no brackets or stage directions.
+
+Start the story directly without any preamble or introduction. Never write the words "The End" or any heading — stop right after the final story sentence, which should itself feel conclusive and complete.`;
 
     const response = await invokeLLM({
       messages: [
         {
           role: "system",
-          content: `You are a creative children's story writer specializing in ${themeInfo.label.toLowerCase()} stories. Create engaging, age-appropriate stories that children will love. Your stories should be vivid, imaginative, and perfectly capture the ${themeInfo.tone} tone. You always write stories with a clear beginning, middle, and a warm, satisfying conclusion — never leaving the ending hanging or trailing off.`,
+          content: `You are a creative children's story writer specializing in ${themeInfo.label.toLowerCase()} stories. Create engaging, age-appropriate stories that children will love. Your stories should be vivid, imaginative, and perfectly capture the ${themeInfo.tone} tone. You always write stories with a clear beginning, middle, and a warm, satisfying conclusion — never leaving the ending hanging or trailing off. You write read-aloud stories full of playful dialogue, exclamations and sound words that invite an expressive storyteller's voice.`,
         },
         {
           role: "user",
