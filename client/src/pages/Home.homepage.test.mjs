@@ -141,7 +141,7 @@ test("hero and pricing creation remain guest /upload links; My Account retains s
   assert.match(hero, /<StoryDemo\s*\/>/);
   assert.match(hero, /Their face\. Their name\./);
   assert.match(hero, /Their very own adventure\./);
-  assert.match(hero, /\$19\.99 · Preview before you pay/);
+  assert.match(hero, /\$9\.99 · Preview before you pay/);
   assert.match(hero, /Three storyteller voices/);
   assert.doesNotMatch(hero, /Your Voice|Your voice|own voice/);
   assert.doesNotMatch(hero, /100% satisfaction|src=\{LOGO_URL\}/);
