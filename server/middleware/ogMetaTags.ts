@@ -152,7 +152,7 @@ function buildDefaultOgTags(req: Request): string {
   return buildOgTags({
     title: "KidzRstarz — Where Every Kid Becomes a Star",
     description:
-      "Transform your child into a stunning 3D animated character with a personalized storybook featuring narration and music!",
+      "Turn your child's photo into a personalized animated storybook video with narration and music.",
     imageUrl: LOGO_URL,
     url: req.originalUrl,
   });

@@ -146,7 +146,7 @@ export default function DashboardPage() {
                 className="bg-gradient-to-r from-blue-600 to-purple-600"
               >
                 <Plus className="w-4 h-4 mr-1" />
-                New Character
+                New Storybook
               </Button>
             </Link>
             <Button variant="ghost" size="sm" onClick={handleLogout}>
@@ -163,7 +163,7 @@ export default function DashboardPage() {
             Welcome back, {user?.name || "there"}!
           </h2>
           <p className="text-slate-600">
-            View and manage your animated character storybooks.
+            View and manage your animated storybooks.
           </p>
         </div>
 
@@ -186,15 +186,15 @@ export default function DashboardPage() {
             <CardContent className="pt-12 pb-12 text-center">
               <ImageIcon className="w-16 h-16 text-slate-300 mx-auto mb-4" />
               <h3 className="text-xl font-bold text-slate-900 mb-2">
-                No Characters Yet
+                No Storybooks Yet
               </h3>
               <p className="text-slate-600 mb-6">
-                Create your first animated character storybook!
+                Create your first animated storybook!
               </p>
               <Link href="/upload">
                 <Button className="bg-gradient-to-r from-blue-600 to-purple-600">
                   <Plus className="w-4 h-4 mr-2" />
-                  Create Character
+                  Create a Storybook
                 </Button>
               </Link>
             </CardContent>
@@ -225,7 +225,7 @@ export default function DashboardPage() {
                     <div className="flex items-start justify-between mb-4">
                       <div>
                         <h3 className="text-lg font-bold text-slate-900">
-                          {order.childName}'s Animated Character
+                          {order.childName}'s Animated Storybook
                         </h3>
                         <p className="text-sm text-slate-500">
                           Order #{order.id} &middot;{" "}

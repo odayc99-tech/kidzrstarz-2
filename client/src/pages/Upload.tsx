@@ -345,7 +345,7 @@ export default function UploadPage() {
             </Button>
           </Link>
           <h1 className="text-xl font-bold text-slate-900">
-            Create Your Animated Character
+            Create Your Child's Storybook
           </h1>
         </div>
       </div>
@@ -516,7 +516,7 @@ export default function UploadPage() {
                             Story themes could not load
                           </p>
                           <p className="mt-1">
-                            Please retry before creating your character.
+                            Please retry before creating your storybook.
                           </p>
                           <Button
                             size="sm"

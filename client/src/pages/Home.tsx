@@ -331,7 +331,7 @@ export default function Home() {
               Happens
             </h2>
             <p className="text-xl text-slate-600 max-w-2xl mx-auto">
-              Three simple steps to transform your child into a magical animated character
+              Three simple steps to turn your child into the star of their own animated storybook
             </p>
           </div>
 
@@ -361,9 +361,9 @@ export default function Home() {
                 <div className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-pink-100 text-pink-700 font-bold text-sm mb-3">
                   2
                 </div>
-                <h3 className="text-xl font-bold text-slate-900 mb-3">AI Transformation</h3>
+                <h3 className="text-xl font-bold text-slate-900 mb-3">Preview &amp; Personalize</h3>
                 <p className="text-slate-600">
-                  Our AI generates a stunning animated character, a personalized story, and an animated storybook.
+                  See your child as a 3D animated character for free, choose a theme and storyteller, then review and approve your story.
                 </p>
               </CardContent>
             </Card>
@@ -379,7 +379,7 @@ export default function Home() {
                 </div>
                 <h3 className="text-xl font-bold text-slate-900 mb-3">Watch & Share</h3>
                 <p className="text-slate-600">
-                  Pay securely and enjoy your animated storybook with narration, music, and beautiful illustrations!
+                  Pay $9.99 and get your narrated, music-filled storybook video, ready to watch, download and share.
                 </p>
               </CardContent>
             </Card>
@@ -417,14 +417,14 @@ export default function Home() {
                 gradient: "from-pink-500 to-rose-500",
                 bg: "bg-pink-50",
                 title: "Fast Results",
-                desc: "Get your preview in minutes. Full storybook ready within 15 minutes.",
+                desc: "Your free preview appears in minutes, and your full storybook video is usually ready 5–15 minutes after payment.",
               },
               {
                 icon: <Shield className="w-6 h-6 text-white" />,
                 gradient: "from-green-500 to-emerald-500",
                 bg: "bg-green-50",
                 title: "Secure & Private",
-                desc: "Your photos are encrypted and never shared. Deleted after processing.",
+                desc: "Your photos are stored privately and never shared or sold.",
               },
               {
                 icon: <CreditCard className="w-6 h-6 text-white" />,
@@ -438,14 +438,14 @@ export default function Home() {
                 gradient: "from-pink-500 to-purple-500",
                 bg: "bg-pink-50",
                 title: "Personalized Story",
-                desc: "Each character comes with a unique AI-generated story featuring your child.",
+                desc: "Each storybook comes with a unique AI-generated story starring your child.",
               },
               {
                 icon: <Download className="w-6 h-6 text-white" />,
                 gradient: "from-blue-500 to-cyan-500",
                 bg: "bg-blue-50",
-                title: "High Resolution",
-                desc: "Receive a 4K image perfect for printing, framing, or sharing on social media.",
+                title: "Full HD Storybook",
+                desc: "A 1080p storybook video with narration and music, plus high-resolution character artwork.",
               },
             ].map((feature, index) => (
               <div
@@ -499,7 +499,7 @@ export default function Home() {
                   <span className="text-5xl font-bold">$9</span>
                   <span className="text-2xl">.99</span>
                 </div>
-                <p className="mt-2 text-white/80">per character</p>
+                <p className="mt-2 text-white/80">per storybook</p>
               </div>
               <CardContent className="p-8">
                 <ul className="space-y-4">
@@ -508,9 +508,10 @@ export default function Home() {
                     { text: "Personalized AI-generated story", emoji: "📖" },
                     { text: "Animated storybook with narration", emoji: "🎬" },
                     { text: "Theme-matched background music", emoji: "🎵" },
-                    { text: "High-resolution 4K image", emoji: "🖼️" },
+                    { text: "Full HD 1080p storybook video (MP4)", emoji: "🎞️" },
+                    { text: "High-resolution character artwork", emoji: "🖼️" },
                     { text: "Preview before you pay", emoji: "👀" },
-                    { text: "Shareable link for family & friends", emoji: "🔗" },
+                    { text: "Private share link for family & friends", emoji: "🔗" },
                     { text: "All sales final after confirmation", emoji: "✅" },
                   ].map((feature, index) => (
                     <li key={index} className="flex items-center gap-3">
