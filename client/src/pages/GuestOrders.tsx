@@ -101,7 +101,7 @@ export default function GuestOrdersPage() {
                 className="bg-gradient-to-r from-blue-600 to-purple-600"
               >
                 <Plus className="w-4 h-4 mr-1" />
-                New Character
+                New Storybook
               </Button>
             </Link>
           </div>
@@ -146,12 +146,12 @@ export default function GuestOrdersPage() {
                 No Orders Yet
               </h3>
               <p className="text-slate-600 mb-6">
-                Create your first animated character storybook!
+                Create your first animated storybook!
               </p>
               <Link href="/upload">
                 <Button className="bg-gradient-to-r from-blue-600 to-purple-600">
                   <Plus className="w-4 h-4 mr-2" />
-                  Create Character
+                  Create a Storybook
                 </Button>
               </Link>
             </CardContent>
@@ -190,7 +190,7 @@ export default function GuestOrdersPage() {
                 <Link href="/upload">
                   <Button className="bg-gradient-to-r from-blue-600 to-purple-600">
                     <Plus className="w-4 h-4 mr-2" />
-                    Create Character
+                    Create a Storybook
                   </Button>
                 </Link>
               </div>
@@ -224,7 +224,7 @@ export default function GuestOrdersPage() {
                       <div className="flex items-start justify-between mb-4">
                         <div>
                           <h3 className="text-lg font-bold text-slate-900">
-                            {order.childName}'s Animated Character
+                            {order.childName}'s Animated Storybook
                           </h3>
                           <p className="text-sm text-slate-500">
                             Order #{order.id} &middot;{" "}

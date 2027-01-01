@@ -477,7 +477,7 @@ export default function CheckoutPage() {
                     {order.paymentStatus !== "paid" && (
                       <div className="absolute inset-0 bg-black/10 flex items-end justify-center pb-4">
                         <span className="bg-white/90 px-4 py-2 rounded-full text-sm font-medium text-slate-700">
-                          Low-res preview - Pay for full quality
+                          Free preview — pay to unlock the full storybook
                         </span>
                       </div>
                     )}
@@ -536,7 +536,7 @@ export default function CheckoutPage() {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-600">Product</span>
-                    <span className="font-medium">Animated Character</span>
+                    <span className="font-medium">Animated Storybook</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-600">Status</span>
@@ -747,7 +747,7 @@ export default function CheckoutPage() {
                     ) : order.status === "failed" ? (
                       <>
                         <p className="text-red-700 mb-4">
-                          There was an issue generating your image. Our team has
+                          There was an issue generating your storybook. Our team has
                           been notified.
                         </p>
                         <Button
@@ -762,7 +762,7 @@ export default function CheckoutPage() {
                     ) : (
                       <>
                         <p className="text-green-700 mb-4">
-                          Your high-resolution image is being generated. This
+                          Your storybook is being generated. This
                           usually takes 5-15 minutes.
                         </p>
                         <div className="flex items-center justify-center gap-2 text-green-600">
@@ -813,7 +813,7 @@ export default function CheckoutPage() {
                       Complete Your Purchase
                     </h3>
                     <p className="text-slate-600 mb-6">
-                      Your story is approved! Complete payment to get your high-resolution image and animated storybook.
+                      Your story is approved! Complete payment to unlock your narrated storybook video and high-resolution character artwork.
                     </p>
 
                     {/* No Refunds Acknowledgment Checkbox */}
