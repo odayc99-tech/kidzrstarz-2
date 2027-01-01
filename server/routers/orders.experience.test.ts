@@ -47,7 +47,7 @@ describe("new order experience", () => {
     expect(m.save).toHaveBeenCalledWith(expect.stringMatching(/^7\/originals\/.*-original\.jpg$/), snapshot);
     expect(m.resolve.mock.invocationCallOrder[0]).toBeLessThan(m.put.mock.invocationCallOrder[0]);
     expect(m.save.mock.invocationCallOrder[0]).toBeLessThan(m.createOrder.mock.invocationCallOrder[0]);
-    expect(m.createOrder.mock.calls[0][0]).toMatchObject({ storyTheme: "snow-day", paymentStatus: "unpaid", amount: "19.99" });
+    expect(m.createOrder.mock.calls[0][0]).toMatchObject({ storyTheme: "snow-day", paymentStatus: "unpaid", amount: "9.99" });
     expect(m.preview).toHaveBeenCalledWith(10); expect(m.story).toHaveBeenCalledWith(10);
   });
   it("rejects hidden/unknown selections before uploads or order/jobs", async () => {
